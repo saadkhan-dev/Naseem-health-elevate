@@ -21,6 +21,23 @@ import {
   type PatientAppointment,
 } from "@/lib/actions.functions";
 
+/**
+ * Patient portal data layer — the signed-in patient's own records:
+ * appointments (including claiming a guest booking), cancel/reschedule,
+ * in-app notifications, profile, documents, test recommendations, orders and
+ * support tickets.
+ *
+ * Pattern: every function is a thin wrapper over a `patient*` server function
+ * in `src/lib/actions.functions.ts`, all guarded by `patientMiddleware`,
+ * which derives the patient id from the verified session and scopes every
+ * query to that account — no user id is ever taken from the caller. Wrappers
+ * only trim/normalise inputs and default `null` results to `[]`.
+ *
+ * Consumers: `hooks/queries/usePatient.ts`, `routes/patient.*.tsx`,
+ * `routes/appointment-status.tsx` (guest lookup → claim) and
+ * `routes/checkout.tsx`.
+ */
+
 export type { PatientAppointment };
 
 export interface PatientNotification {
@@ -115,6 +132,13 @@ export async function getMyAppointments(): Promise<PatientAppointment[]> {
   return result.appointments ?? [];
 }
 
+/**
+ * Link a booking made as a guest (or under another contact) to the caller's
+ * account. `phone`/`email` are the contact captured at booking time; the
+ * server (`patientClaimAppointment`) requires the booking to still be
+ * unclaimed, ANDs the supplied contact against the stored one, and refuses
+ * bookings already linked to a different account.
+ */
 export async function claimAppointment(
   appointmentId: string,
   phone?: string,
@@ -125,10 +149,12 @@ export async function claimAppointment(
   });
 }
 
+/** Cancel one of the caller's own appointments (permission + state checks run server-side). */
 export async function cancelMyAppointment(id: string): Promise<{ error: string | null }> {
   return patientCancelAppointment({ data: { id } });
 }
 
+/** Ask the clinic to move one of the caller's own appointments to a new date/time. */
 export async function rescheduleMyAppointment(
   id: string,
   date: string,

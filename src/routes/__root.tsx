@@ -1,3 +1,28 @@
+/**
+ * TanStack Router root route — the shell every page renders through.
+ *
+ * Guard model: NONE here. Authorization is delegated to the child layouts —
+ * src/routes/admin.tsx hard-redirects non-admin/doctor staff to /admin/login,
+ * src/routes/patient.tsx is a soft gate (sign-in card + AuthModal, no redirect),
+ * everything else is public. The video routes verify the short VC code on the
+ * server instead (see src/routes/video.$vcNo.tsx).
+ *
+ * What this file wires up:
+ *  - RootShell: the <html>/<HeadContent>/<Scripts> document shell (SSR).
+ *  - RootComponent: QueryClientProvider -> StaffAuthProvider (staff client)
+ *    -> AuthProvider (public client) -> <Outlet/>, plus the Toaster.
+ *  - Widgets: PublicContentRealtime mounts everywhere (public supabase
+ *    client), while SiteTracking, PatientRealtimeSync, AssistantChat,
+ *    FloatingRestore, PatientNotificationsRealtime and SignInBlink render
+ *    only outside /admin/* so the staff panel stays clean — admin.tsx mounts
+ *    its own SiteTracking + AdminRealtimeSync on the staff client instead.
+ *  - Site-wide head meta (SEO/OG/Twitter) + font/stylesheet/preconnect links,
+ *    and the 404 / error components.
+ *
+ * Related: src/hooks/useAuth.tsx, src/hooks/useStaffAuth.tsx,
+ * src/hooks/useRealtimeSync.ts, src/hooks/useSiteTracking.ts,
+ * src/components/chat/AssistantChat.tsx, src/components/site/SignInBlink.tsx.
+ */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,

@@ -1,3 +1,28 @@
+/**
+ * Admin layout + hard auth guard for EVERY /admin/* route — URL "/admin".
+ *
+ * Guard model (the reason all admin.* child routes are protected): AdminLayout
+ * reads useStaffAuth() (staffSupabase session + profile). While auth is loading
+ * — or when the caller is not role "admin"/"doctor" — it navigates to
+ * /admin/login with `replace: true` (no history entry, so Back never re-enters
+ * the guard) and renders a spinner meanwhile. /admin/login is the one exception:
+ * it renders bare via <Outlet/>, and a staff member already signed in on that
+ * path is pushed back to /admin. Signed-out visitors are NOT redirected to "/" —
+ * they land on the login page.
+ *
+ * Chrome: responsive header (mobile) + sidebar (desktop) built from the
+ * `navItems` list below, the signed-in staff name/initials (falls back to the
+ * clinic name), an unread-count badge on /admin/consultations, a sign-out
+ * button, and the page content in <main><Outlet/></main>.
+ *
+ * Realtime: useConsultationRealtime + useStaffConsultationHistory feed the
+ * unread badge; AdminNotificationsRealtime/AdminNotificationsBell drive admin
+ * notifications; AdminRealtimeSync + SiteTracking subscribe on the staff client.
+ *
+ * Related: src/hooks/useStaffAuth.tsx, src/lib/supabase.ts (staffSupabase),
+ * src/routes/admin.login.tsx, src/hooks/useConsultation.ts,
+ * src/hooks/useRealtimeSync.ts, src/components/admin/AdminNotificationsBell.tsx.
+ */
 import { useEffect, useMemo } from "react";
 import { Outlet, Link, useLocation, useRouter, createFileRoute } from "@tanstack/react-router";
 import {

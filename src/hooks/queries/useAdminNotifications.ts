@@ -1,3 +1,11 @@
+/**
+ * Admin bell notifications: a list that polls every 60s plus mark-one /
+ * mark-all mutations. Realtime push is handled by `useNotificationRealtime.ts`,
+ * which invalidates the same ["admin","notifications"] key.
+ *
+ * Consumers: `components/admin/AdminNotificationsBell.tsx`, mounted once in
+ * `routes/admin.tsx`. Data layer: `@/lib/admin-notifications-data`.
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getAdminNotifications,

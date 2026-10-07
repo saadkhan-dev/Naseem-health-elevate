@@ -1,3 +1,18 @@
+/**
+ * Booking data helpers (server-only): services, weekly availability, times
+ * already taken on a date, slot generation, and a bare appointment insert.
+ *
+ * Runs on the shared anon-key `supabase` client (`@/lib/supabase`), so RLS
+ * applies. None of the functions here validate a booking — the live path
+ * validates through `./slot-validation.ts` and the checks inside
+ * `src/lib/actions.functions.ts`, with the DB-level double-booking guard in
+ * `supabase/booking-overlap-guard.sql` as the last line of defence (both
+ * application layers must be preserved alongside it).
+ *
+ * Only `./admin.ts` imports from this file (for its types); the active
+ * booking UI reads `src/lib/bookings.ts` instead.
+ */
+
 import { supabase } from "@/lib/supabase";
 
 export interface Service {
@@ -42,6 +57,12 @@ export async function getAvailability(): Promise<AvailabilitySlot[]> {
   return data ?? [];
 }
 
+/**
+ * Start times already taken on `date`, returned as a Set for O(1) lookups by
+ * the slot generator. Cancelled / rejected / no-show appointments are
+ * excluded — they no longer occupy the slot — while pending, confirmed,
+ * arrived and completed ones do.
+ */
 export async function getBookedSlots(date: string) {
   const { data } = await supabase
     .from("appointments")
@@ -51,6 +72,17 @@ export async function getBookedSlots(date: string) {
   return new Set(data?.map((a) => a.time) ?? []);
 }
 
+/**
+ * Candidate "HH:mm" start times for `date`: for every availability window on
+ * that weekday, step from the window start in `interval`-minute increments
+ * and keep the starts that fit entirely inside the window and are not in
+ * `bookedSlots`.
+ *
+ * `interval = max(durationMinutes, 30)` — even a shorter service never gets
+ * finer than 30-minute granularity, and every start is aligned to the window
+ * start rather than to the clock hour. A weekday without availability (or
+ * with no room for one full interval) yields no slots.
+ */
 export function generateTimeSlots(
   availability: AvailabilitySlot[],
   date: Date,
@@ -90,6 +122,13 @@ export function formatTimeDisplay(time: string): string {
   return `${hour}:${m.toString().padStart(2, "0")} ${ampm}`;
 }
 
+/**
+ * Insert an appointment in `pending` status and return its id. No slot or
+ * ownership validation happens here — that is the caller's job — and a
+ * double-booking attempt surfaces as the raw Postgres error from the
+ * exact-slot unique index / duration-aware overlap exclusion constraint
+ * (`supabase/booking-overlap-guard.sql`).
+ */
 export async function createAppointment(
   patientId: string,
   serviceId: string,

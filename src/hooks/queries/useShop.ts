@@ -1,3 +1,20 @@
+/**
+ * Shop data: store settings, active delivery areas, payment methods, order
+ * payment submission (member + guest), reorders, product detail / images /
+ * reviews and the admin product-review moderation queue.
+ *
+ * Consumers: `routes/cart.tsx`, `checkout.tsx`, `product.$productId.tsx`,
+ * `patient.orders.tsx`, `admin.index.tsx` (settings), `admin.settings.tsx`,
+ * `admin.orders.tsx` (payment status), `admin.product-reviews.tsx` and
+ * `components/site/OrderPaymentStep.tsx`.
+ * Data layer: `@/lib/shop`, `@/lib/admin-data`, `@/lib/payment` (+ the
+ * `StoreSettings` type from `@/lib/delivery`).
+ *
+ * Key coupling: payment writes invalidate ["patient","orders"] (`usePatient.ts`)
+ * and ["admin","orders"]/["admin","orderRequests"] (`useAdminExtra.ts`);
+ * ["payment-methods"] and ["store-settings"] are shared with `usePayment.ts`
+ * and `useAdmin.ts`. `useVerifyOrderPayment` has no call sites.
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   submitOrderPayment,

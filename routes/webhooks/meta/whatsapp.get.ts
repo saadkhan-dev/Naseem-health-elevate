@@ -1,3 +1,13 @@
+/**
+ * Nitro server route — GET /webhooks/meta/whatsapp (no UI, no auth session).
+ *
+ * Served because nitro.config.ts sets `scanDirs: ["./"]`, which picks up this
+ * top-level routes/ folder next to src/. It is the Meta WhatsApp Cloud API
+ * webhook VERIFICATION handshake: Meta calls it once when the Callback URL is
+ * saved, and we echo hub.challenge back only if hub.verify_token matches
+ * META_WA_VERIFY_TOKEN. The counterpart that receives events is
+ * ./whatsapp.post.ts; all shared helpers live in src/lib/server/meta-webhook.ts.
+ */
 import { defineHandler, getQuery, setResponseHeader, setResponseStatus } from "nitro/h3";
 import {
   META_WHATSAPP_WEBHOOK_PATH,

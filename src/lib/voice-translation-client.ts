@@ -5,6 +5,17 @@ import {
 } from "@/lib/actions.functions";
 import type { VideoTranslationState } from "@/lib/server/voice-translation";
 
+/**
+ * Live translation controls for a video call — mints the Azure/translation
+ * speech token for the joining client and reads/writes the per-call
+ * translation state (enabled flag + the patient's chosen language) keyed by
+ * the room's `vcNo`.
+ *
+ * Deliberately logic-free: auth, permission checks against the room and
+ * provider configuration all live in `actions.functions.ts` /
+ * `server/voice-translation.ts` — these wrappers only forward arguments.
+ */
+
 export interface VoiceTranslationTokenResult {
   token: string | null;
   region: string;

@@ -1,3 +1,21 @@
+/**
+ * React Query hooks for the doctor–patient consultation chat: conversation
+ * lists + unread badge, conversation lifecycle, paged messages and mutations.
+ *
+ * Consumers: `components/consultation/*` (ConsultationChat, ConsultationSidePanel,
+ * MessageComposer, FloatingConsultationChat), `routes/patient.consultations.tsx`,
+ * `routes/admin.consultations.tsx`, `routes/patient.tsx` (unread badge),
+ * `routes/admin.tsx` (staff history + badge) and `routes/video_.$vcNo.chat.tsx`.
+ *
+ * Data layer: `@/lib/consultation-data.ts` → server functions in
+ * `@/lib/consultation.functions.ts` (participant-scoped); messages and
+ * attachments are read/written directly through the Supabase client passed in,
+ * where RLS decides visibility.
+ *
+ * Realtime: exactly ONE `postgres_changes` channel per subscription, always
+ * removed in the effect cleanup, so navigating between pages never stacks
+ * listeners. `surface` ("public" | "staff") picks the calling identity.
+ */
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -33,6 +51,11 @@ import type {
 
 const PAGE_LIMIT = 60;
 
+/**
+ * Stable React Query keys for every consultation query. The realtime hooks
+ * invalidate by PREFIX (`["consultation", "history"]`, `unread()`), so keys
+ * must keep their current shape.
+ */
 export const consultationKeys = {
   history: (kind: "patient" | "staff") => ["consultation", "history", kind] as const,
   staffHistory: (filters: StaffHistoryFilters) =>
@@ -45,6 +68,7 @@ export const consultationKeys = {
 
 // --- Lists + unread ---------------------------------------------------------
 
+/** Patient's conversation list (newest activity first); refetches on focus. */
 export function usePatientConsultationHistory() {
   return useQuery({
     queryKey: consultationKeys.history("patient"),
@@ -53,6 +77,10 @@ export function usePatientConsultationHistory() {
   });
 }
 
+/**
+ * Unread message total for the patient badge — polls every 60s as a fallback
+ * (the realtime hooks also invalidate this key on each new message).
+ */
 export function usePatientConsultationUnread() {
   return useQuery({
     queryKey: consultationKeys.unread(),
@@ -62,6 +90,10 @@ export function usePatientConsultationUnread() {
   });
 }
 
+/**
+ * Staff conversation list with search/status/date filters — the query key
+ * embeds the filters, so each filter combination caches separately.
+ */
 export function useStaffConsultationHistory(filters: StaffHistoryFilters = {}) {
   return useQuery({
     queryKey: consultationKeys.staffHistory(filters),
@@ -130,6 +162,13 @@ export function useConsultationRealtime(client: SupabaseClient) {
 
 // --- Conversation lifecycle -------------------------------------------------
 
+/**
+ * Conversation header/detail for one thread (status, participants, summary).
+ *
+ * @param conversationId target conversation (query disabled when empty)
+ * @param enabled extra gate so callers can wait for a resolved id
+ * @param surface "public" (patient) or "staff" — selects the server identity
+ */
 export function useConsultationDetail(
   conversationId: string,
   enabled = true,
@@ -142,6 +181,12 @@ export function useConsultationDetail(
   });
 }
 
+/**
+ * Fetch (and lazily CREATE) the conversation for an appointment — the server
+ * is idempotent, so calling it again returns the same thread. `retry: false`:
+ * a rejected ensure (no access / no appointment) must surface immediately
+ * instead of hammering the server with backoff.
+ */
 export function useConsultationEnsure(
   appointmentId: string | null,
   enabled = true,
@@ -155,6 +200,7 @@ export function useConsultationEnsure(
   });
 }
 
+/** Conversation timeline (events + summary) for the side panel's history view. */
 export function useConsultationTimeline(
   conversationId: string,
   enabled = true,
@@ -167,6 +213,7 @@ export function useConsultationTimeline(
   });
 }
 
+/** All file attachments of a conversation (metadata rows, not signed URLs). */
 export function useConsultationAttachments(
   client: SupabaseClient,
   conversationId: string,
@@ -181,6 +228,17 @@ export function useConsultationAttachments(
 
 // --- Messages + realtime ----------------------------------------------------
 
+/**
+ * Paged message list for one conversation, kept live through Realtime.
+ *
+ * @param client Supabase client whose RLS decides which rows arrive
+ * @param conversationId thread to load (query disabled when empty)
+ * @param enabled gate for callers that don't have an id yet
+ * @param realtime when false the cache is shared but NO channel is opened
+ *   (avoids a duplicate listener while another surface already subscribes)
+ * @returns `messages`, `total`, `hasMore` and `loadOlder()` (prepends one
+ *   older page, de-duplicating by id)
+ */
 export function useConsultationMessages(
   client: SupabaseClient,
   conversationId: string,
@@ -326,6 +384,10 @@ export function useConsultationMessages(
 
 // --- Sending ----------------------------------------------------------------
 
+/**
+ * Send a text message; on success refreshes the history lists, unread badge
+ * and the message caches so ordering/pagination are reconciled by a refetch.
+ */
 export function useSendConsultationMessage(conversationId: string, surface: AuthSurface) {
   const qc = useQueryClient();
   return useMutation({
@@ -338,6 +400,11 @@ export function useSendConsultationMessage(conversationId: string, surface: Auth
   });
 }
 
+/**
+ * Upload a file attachment: the file is base64-encoded and sent to the
+ * `consultationUploadAttachment` server function (which stores it and inserts
+ * the message row), then the history/unread/message caches are refreshed.
+ */
 export function useUploadConsultationAttachment(
   client: SupabaseClient,
   input: { conversationId: string; userId: string },
@@ -364,6 +431,9 @@ export function useUploadConsultationAttachment(
   });
 }
 
+/**
+ * Mark a conversation read for `viewer`, then refresh history + unread.
+ */
 export function useMarkConversationRead(
   client: SupabaseClient,
   conversationId: string,
@@ -388,6 +458,10 @@ export function useMarkConversationRead(
 
 // --- Message actions --------------------------------------------------------
 
+/**
+ * Edit a message body (sender or staff, server-enforced); refreshes only that
+ * conversation's message list.
+ */
 export function useEditConsultationMessage(conversationId: string, surface: AuthSurface) {
   const qc = useQueryClient();
   return useMutation({
@@ -397,6 +471,10 @@ export function useEditConsultationMessage(conversationId: string, surface: Auth
   });
 }
 
+/**
+ * Soft-delete a message (sender or staff, server-enforced); refreshes the
+ * thread plus the history lists since the unread total may change.
+ */
 export function useDeleteConsultationMessage(conversationId: string, surface: AuthSurface) {
   const qc = useQueryClient();
   return useMutation({
@@ -408,6 +486,10 @@ export function useDeleteConsultationMessage(conversationId: string, surface: Au
   });
 }
 
+/**
+ * Pin/unpin a message: staff may pin any message, patients only their own
+ * (server-enforced); refreshes that thread's message list.
+ */
 export function useToggleConsultationPin(conversationId: string, surface: AuthSurface) {
   const qc = useQueryClient();
   return useMutation({
@@ -419,6 +501,7 @@ export function useToggleConsultationPin(conversationId: string, surface: AuthSu
 
 // --- Staff lifecycle --------------------------------------------------------
 
+/** Staff-only: switch a conversation between `active` and `read_only`. */
 export function useSetConsultationStatus(conversationId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -431,6 +514,7 @@ export function useSetConsultationStatus(conversationId: string) {
   });
 }
 
+/** Staff-only: write/replace the conversation summary shown to both sides. */
 export function useSaveConsultationSummary(conversationId: string) {
   const qc = useQueryClient();
   return useMutation({

@@ -1,3 +1,28 @@
+/**
+ * Cart checkout — URL "/checkout" (public; guests can check out, signing in is
+ * optional). Guard: none — the order is only created server-side as
+ * payment_pending, and payment proof is verified by the clinic later.
+ *
+ * Flow: cart lines (useCart, re-priced with productEffectivePrice and the
+ * stock/orderable checks) -> delivery form (delivery areas + store settings via
+ * useActiveDeliveryAreas / useStoreSettings; draft persisted with useFormDraft
+ * "checkout:delivery" and prefilled once from the signed-in profile) ->
+ * placeOrder() in src/lib/admin-data.ts, which returns the server-computed
+ * subtotal / delivery charge / total snapshot -> success screen showing the
+ * OrderPaymentStep (upload payment proof). The cart is cleared and the pending
+ * hint dropped only after the proof is submitted, so a failed payment never
+ * loses the items.
+ *
+ * Refresh recovery: savePendingOrderHint (localStorage) + useMyOrders find an
+ * order still awaiting payment (isOrderAwaitingPayment) — for signed-in
+ * patients by order id/no, for guests by the stored hint — and surface it in an
+ * "order awaiting payment" banner with the same payment step, preventing a
+ * duplicate order.
+ *
+ * Related: src/lib/cart.ts, src/lib/delivery.ts, src/lib/pending-order.ts,
+ * src/components/site/OrderPaymentStep.tsx, src/routes/cart.tsx,
+ * src/hooks/queries/useShop.ts, src/hooks/queries/usePatient.ts.
+ */
 import { useEffect, useState } from "react";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import {

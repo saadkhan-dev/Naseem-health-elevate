@@ -2,6 +2,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase, staffSupabase } from "./supabase";
 
 /**
+ * Client-side authentication helpers — Supabase Auth for BOTH user surfaces.
+ *
+ * Two independent clients from `./supabase` are used here and each section
+ * below talks only to its own client: `supabase` (public/patient) and
+ * `staffSupabase` (admin area). Their storage keys are separated in
+ * `supabase.ts`, so a staff session can never appear as a logged-in patient
+ * on the public site (and vice versa).
+ *
+ * Responsibilities: sign-up / sign-in / sign-out / session reads, loading the
+ * `profiles` row (role), and translating raw Supabase errors into friendly
+ * patient-facing messages (`friendlyAuthError`). Client-safe — anon key only,
+ * no secrets. Consumed by `hooks/useAuth.tsx` and `hooks/useStaffAuth.tsx`.
+ *
+ * Security note: these helpers are UI convenience only. Authorization is
+ * enforced server-side (`adminMiddleware` / `patientMiddleware` in
+ * `src/lib/actions.functions.ts`) and by Postgres RLS — never by this file.
+ */
+
+/**
  * Production origin used as the base for auth email redirects (email
  * confirmation, etc.). Supabase builds the confirmation-link return URL from
  * this, so clicks land back on the patient portal instead of the raw URL.
@@ -10,6 +29,10 @@ const CONFIRM_REDIRECT_ORIGIN = "https://rahathomeophysioclinic.com";
 
 export type Role = "patient" | "doctor" | "admin";
 
+/**
+ * A `profiles` row. The `role` column is set by the `handle_new_user()`
+ * database trigger (signup can never self-assign a staff role).
+ */
 export interface Profile {
   id: string;
   full_name: string | null;
@@ -102,6 +125,11 @@ async function safeAuthCall<T>(
 // Public / patient authentication (uses the public `supabase` client only)
 // ---------------------------------------------------------------------------
 
+/**
+ * Register a new patient account (public client). The confirmation email
+ * redirects to `${CONFIRM_REDIRECT_ORIGIN}/patient`. Returns
+ * `{ error }` only — no session object is handed back to the caller.
+ */
 export async function signUp(
   email: string,
   password: string,
@@ -161,6 +189,12 @@ export async function resendSignupConfirmation(email: string) {
   );
 }
 
+/**
+ * Patient sign-in via the PUBLIC client. After a successful password check
+ * the profile role is loaded and staff roles (admin/doctor) are rejected:
+ * the session is immediately signed out so staff credentials can never grant
+ * access through the patient portal (staff must use `signInStaff`).
+ */
 export async function signIn(email: string, password: string) {
   try {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -191,10 +225,12 @@ export async function signIn(email: string, password: string) {
   }
 }
 
+/** Sign the patient out of the public client (navbar / patient portal). */
 export async function signOut() {
   await supabase.auth.signOut();
 }
 
+/** Current patient session from the public client, or null when signed out. */
 export async function getSession() {
   const { data } = await supabase.auth.getSession();
   return data.session;
@@ -204,6 +240,12 @@ export async function getSession() {
 // Admin / staff authentication (uses the separate `staffSupabase` client only)
 // ---------------------------------------------------------------------------
 
+/**
+ * Staff sign-in via the SEPARATE `staffSupabase` client (admin area only).
+ * Only `admin` / `doctor` profiles are accepted; any other profile is signed
+ * out again with an "not authorized" error, so a patient account can never
+ * open an admin session.
+ */
 export async function signInStaff(email: string, password: string) {
   try {
     const { data, error } = await staffSupabase.auth.signInWithPassword({ email, password });
@@ -232,10 +274,12 @@ export async function signInStaff(email: string, password: string) {
   }
 }
 
+/** Sign the staff member out of the staff client (admin area). */
 export async function signOutStaff() {
   await staffSupabase.auth.signOut();
 }
 
+/** Current staff session from the staff client, or null when signed out. */
 export async function getStaffSession() {
   const { data } = await staffSupabase.auth.getSession();
   return data.session;

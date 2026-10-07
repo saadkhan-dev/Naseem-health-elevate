@@ -1,3 +1,16 @@
+/**
+ * CRUD for the admin-managed `videos` content table (server-only) —
+ * marketing/education videos listed on the public site.
+ *
+ * Runs on the shared anon-key `supabase` client (`@/lib/supabase`), so RLS
+ * applies; reads swallow errors into `[]` and mutations return `{ error }`.
+ * This is the video *content* table — nothing here relates to video
+ * consultations (`video_sessions`, `./video.ts` / `./video-sessions.ts`).
+ *
+ * Not imported by any current caller; the live content layer is
+ * `src/lib/video-content.ts`.
+ */
+
 import { supabase } from "@/lib/supabase";
 
 export interface Video {

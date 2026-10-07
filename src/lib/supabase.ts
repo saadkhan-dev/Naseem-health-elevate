@@ -1,5 +1,22 @@
 import { createClient } from "@supabase/supabase-js";
 
+/**
+ * The two browser Supabase clients: one Supabase project and anon key, two
+ * isolated localStorage slots so the public/patient session and the
+ * admin/staff session can never collide or leak into each other's UI.
+ *
+ * Rule: public pages and public data reads use `supabase`; admin routes,
+ * `adminMiddleware` server functions and admin data reads use
+ * `staffSupabase`. Importing the wrong one makes a signed-in user look
+ * logged out (their token lives under the other key).
+ *
+ * Warning: `staffSupabase` is storage separation ONLY — it grants no
+ * privileges by itself; every privileged read/write must still be RLS-gated
+ * (`is_admin()`) or routed through a middleware-protected server function.
+ * Requires build-time env `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
+ * (public anon key; never a service-role key — this file runs in the browser).
+ */
+
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 

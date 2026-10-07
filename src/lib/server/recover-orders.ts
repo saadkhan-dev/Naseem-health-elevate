@@ -1,3 +1,15 @@
+/**
+ * "Find My Order Id" guest recovery (server-only): look up a patient's
+ * orders by name + (phone OR email) with no authentication at all.
+ *
+ * Called by the public `recoverOrder` server function
+ * (`src/lib/actions.functions.ts`), whose `recoverSchema` requires the name
+ * plus at least one contact method, and by `tests/appointment-e2e.test.ts`
+ * directly. Runs on the service-role client (`./supabase-admin`), so the
+ * only thing standing between a guest and another patient's data is the
+ * query shape — see the security rules on `recoverOrdersByContact`.
+ */
+
 import { getSupabaseAdmin } from "./supabase-admin";
 
 /**

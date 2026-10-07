@@ -3,6 +3,13 @@ import * as React from "react";
 /**
  * Reusable in-progress form draft persistence.
  *
+ * Consumers: `routes/booking.tsx`, `routes/checkout.tsx`, `routes/support.tsx`,
+ * `routes/patient.support.tsx`, `routes/product.$productId.tsx` (review form)
+ * and `components/site/OrderPaymentStep.tsx`; `routes/patient.index.tsx` reads
+ * an existing draft directly through `readFormDraft`. The only dependency is
+ * `localStorage` — no React Query, no network. Companion hook:
+ * `useUnsavedChangesGuard` warns on refresh while a draft is still `dirty`.
+ *
  * Non-sensitive form input is saved to localStorage so an accidental refresh,
  * navigation or tab close never loses what the patient typed. Drafts expire
  * after a few days and are cleared on successful submit.

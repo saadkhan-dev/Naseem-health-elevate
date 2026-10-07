@@ -1,3 +1,18 @@
+/**
+ * Public site extras: FAQs, doctor profile, support messages and reviews,
+ * plus the order placement and site search helpers.
+ *
+ * Consumers: `routes/faq.tsx` (useFaqs), `routes/about.tsx` (useDoctorProfile),
+ * `routes/support.tsx` and `components/site/ReviewsSection.tsx`
+ * (useSubmitReview). Data layer: `@/lib/site-extra` (+ `@/lib/fallback-content`).
+ *
+ * These keys are the PUBLIC twins of the admin ones: `useAdminExtra.ts`
+ * invalidates ["faqs","public"] / ["doctor-profile","public"] after each edit,
+ * and a submitted support message invalidates the admin inbox
+ * ["support","admin"]. Two exports are currently unused: `usePlaceOrder`
+ * (checkout calls `placeOrder` from `@/lib/admin-data`) and `useSearch`
+ * (route code reads search params with TanStack's `Route.useSearch()`).
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getFaqs,

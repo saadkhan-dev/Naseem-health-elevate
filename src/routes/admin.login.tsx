@@ -1,3 +1,23 @@
+/**
+ * Staff sign-in page — URL "/admin/login".
+ *
+ * Rendered inside the admin layout (src/routes/admin.tsx), which special-cases
+ * this path: it skips the redirect-to-login guard here and bounces an already
+ * signed-in staff member back to /admin instead.
+ *
+ * Flow: loginStaff() (useStaffAuth, staffSupabase) -> role check. Only "admin"
+ * and "doctor" may continue; any other role is signed out immediately with an
+ * "not authorized" error, then a `replace` navigation to /admin so Back never
+ * returns to the login form.
+ *
+ * The same card doubles as the password-reset request form: it calls
+ * staffSupabase.auth.resetPasswordForEmail(..., redirectTo: /reset-password)
+ * and shows an always-positive confirmation message. The actual new-password
+ * form lives in src/routes/reset-password.tsx.
+ *
+ * Related: src/hooks/useStaffAuth.tsx, src/lib/supabase.ts (staffSupabase),
+ * src/routes/admin.tsx, src/routes/reset-password.tsx.
+ */
 import { useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { Stethoscope, ArrowLeft, Loader2, Mail, Lock, KeyRound } from "lucide-react";

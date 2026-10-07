@@ -6,12 +6,27 @@ import { submitPaymentSchema } from "@/lib/booking-schema";
 import { AnalyticsEvents, trackAnalyticsEvent } from "@/lib/analytics";
 
 /**
- * Prepaid Video Consultation payment model.
+ * Prepaid Video Consultation payment model — shared types, status labels /
+ * badge classes, the public payment-method list and the client wrappers
+ * around the three patient payment server functions.
  *
  * The payment state lives on the appointment row (payment_* columns), so a
  * patient can complete it right after booking — before the admin has even
  * created the video session. The video session stays locked until
  * `payment_verified`.
+ *
+ * Warnings:
+ *  - this file verifies no money: filing proof only moves the row to
+ *    `payment_submitted`, and approving it is the admin's separate
+ *    `adminSetVideoPaymentStatus` action (staff-gated);
+ *  - `submitVideoPayment` / `verifyVideoPayment` / `submitPaymentReceipt`
+ *    are all PUBLIC — no session, ownership is proven by appointment id +
+ *    the contact captured at booking, so contact details are the only secret;
+ *  - server-side rules and notification side effects live in
+ *    `src/lib/server/video-payments.ts`.
+ *
+ * Related: `components/site/VideoPaymentStep.tsx`,
+ * `routes/appointment-status.tsx`, `routes/admin.payments.tsx`.
  */
 
 export type PaymentStatus =
@@ -89,6 +104,12 @@ export interface SubmitVideoPaymentInput {
   payerName: string;
 }
 
+/**
+ * File transfer proof for a video consultation (reference + payer name,
+ * validated by `submitPaymentSchema`). Moves the appointment to
+ * `payment_submitted`; fires the `payment_submitted` analytics event only
+ * when the server accepted the proof.
+ */
 export async function submitVideoPayment(input: SubmitVideoPaymentInput): Promise<{
   error: string | null;
 }> {
@@ -134,6 +155,13 @@ export interface SubmitPaymentReceiptInput extends VerifyVideoPaymentInput {
   fileSize: number;
 }
 
+/**
+ * Look up the patient-facing payment state for one booking WITHOUT a login:
+ * the id may be the appointment number, a legacy UUID or the transaction
+ * reference, and must be accompanied by the phone or email captured at
+ * booking. Returns only the safe fields on {@link VideoPaymentVerification}
+ * — never other patient data.
+ */
 export async function verifyVideoPayment(input: VerifyVideoPaymentInput): Promise<{
   error: string | null;
   result: VideoPaymentVerification | null;
@@ -147,6 +175,13 @@ export async function verifyVideoPayment(input: VerifyVideoPaymentInput): Promis
   }) as Promise<{ error: string | null; result: VideoPaymentVerification | null }>;
 }
 
+/**
+ * Upload a screenshot of the transfer (JPG/JPEG/PNG as base64) and mark the
+ * appointment's payment `payment_submitted` for admin review. Same
+ * id + contact ownership proof as {@link verifyVideoPayment}; the file goes
+ * to a private storage bucket via the service-role client on the server, and
+ * the `payment_submitted` analytics event fires only on success.
+ */
 export async function submitPaymentReceipt(input: SubmitPaymentReceiptInput): Promise<{
   error: string | null;
 }> {

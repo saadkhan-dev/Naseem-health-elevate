@@ -140,6 +140,23 @@ function pairDayBuckets(
   return out;
 }
 
+/**
+ * Everything the admin Analytics dashboard shows for one date range
+ * (`today | 7d | 30d | 90d`; unknown keys fall back to 30d).
+ *
+ * Roughly twenty queries run in one `Promise.all`, then the rows are
+ * aggregated in JS: status/range counts are exact head counts, while
+ * revenue, trends, top services and patient figures come from capped fetches
+ * (5k-10k rows), so they are best-effort on very large tables. Money is
+ * keyed off `payment_status` (`payment_verified` + `waived`, summing
+ * `payment_amount`) — it measures collected money, NOT appointment approval
+ * (an approved appointment can still be unpaid). Two field-name traps:
+ * `revenue.verifiedPayments` is a *count* of qualifying rows (waived
+ * included), and `support.total` counts only OPEN tickets (new +
+ * in_progress), not all rows — `resolved`/`closed` are separate. Dates use
+ * the clinic's `todayInClinic()`. Any error is logged and answered with
+ * `emptyStats` (`ok: false`); this function never throws.
+ */
 export async function getAnalytics(
   admin: SupabaseClient,
   range: unknown = "30d",
@@ -350,7 +367,7 @@ export interface LiveAnalytics {
     staff: number;
     patients: number;
     guests: number;
-    /** ISO timestamp of the last live_sessions heartbeat. */
+    /** Snapshot time (ISO) while live rows were present; null when nobody is online. */
     updatedAt: string | null;
     active: Array<{ session_id: string; userType: string; role: string; path: string }>;
   };
@@ -426,6 +443,23 @@ function clinicHour(iso: string): number {
   return Math.floor(((ms + 5 * 3600 * 1000) % 86400000) / 3600000);
 }
 
+/**
+ * Realtime presence + website traffic/funnel for the live Analytics view.
+ *
+ * Presence: first sweeps dead rows (`purge_stale_sessions` RPC, 2-minute
+ * window) so "online now" only counts sessions that heartbeated recently;
+ * unique visitors are distinct `session_id`s among the fetched `page_view`
+ * rows. Traffic windows cover today + the last 7 days, the funnel the last
+ * 30 — all read from `website_events` / `live_sessions`, which the
+ * `record_analytics_event` / `heartbeat_presence` RPCs write.
+ *
+ * Caveats: the window boundaries are UTC midnight (`...T00:00:00Z`) of the
+ * clinic date, so the clinic's 00:00-05:00 local hours land in the previous
+ * day's bucket; device split comes only from currently-live sessions (it is
+ * unknowable for past visitors); peak hours bucket in clinic time (UTC+5)
+ * and always render all 24 hours. Any error is logged and answered with
+ * `emptyLiveAnalytics` (`ok: false`); this function never throws.
+ */
 export async function getLiveAnalytics(admin: SupabaseClient): Promise<LiveAnalytics> {
   const stats = emptyLiveAnalytics();
   try {

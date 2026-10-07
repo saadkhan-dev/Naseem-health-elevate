@@ -1,3 +1,15 @@
+/**
+ * Prepaid video-consultation payments: the active payment methods list
+ * (30-minute staleTime) plus submit-payment / submit-receipt mutations.
+ *
+ * Consumer: `components/site/VideoPaymentStep.tsx` (the step prepaid video
+ * bookings must pass before a session is created). Data layer: `@/lib/payment`.
+ *
+ * Key note: ["payment-methods"] is read straight from the `payment_methods`
+ * table with RLS, while `useAdmin.ts` keeps a separate
+ * ["admin","payment-methods"] fed by a staff-only server function - the same
+ * rows under two identities. `useVerifyVideoPayment` has no call sites.
+ */
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   getActivePaymentMethods,

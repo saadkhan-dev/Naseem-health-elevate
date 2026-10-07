@@ -1,3 +1,19 @@
+/**
+ * Patient-area data: appointments (list, claim, cancel, reschedule, respond),
+ * notifications, profile, documents, test recommendations, orders/requests and
+ * the support thread. Badge-bearing lists poll every 60s so they stay fresh
+ * without a realtime subscription of their own.
+ *
+ * Consumers: `routes/patient.index.tsx`, `patient.documents.tsx`,
+ * `patient.orders.tsx`, `patient.profile.tsx`, `patient.support.tsx`,
+ * `routes/appointment-status.tsx`, `routes/checkout.tsx` (order lookup) and
+ * `components/notifications/PatientNotificationsBell.tsx`.
+ * Data layer: `@/lib/patient-data` (patient server functions).
+ *
+ * Keys sit under ["patient", ...]; appointment writes also invalidate the
+ * shared ["bookedSlots"] key (`useBookings.ts`), and ["patient","orders"] is
+ * invalidated by the shop mutations in `useShop.ts`.
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getMyAppointments,

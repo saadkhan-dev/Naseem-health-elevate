@@ -1,3 +1,29 @@
+/**
+ * Admin availability management — URL "/admin/availability" (inside the
+ * src/routes/admin.tsx layout guard: admin/doctor role required).
+ *
+ * Three stacked editors, all backed by src/hooks/queries/useAdmin.ts:
+ *  1. Regular Weekly Availability — the 7 fixed clinic days (DAY_NAMES): an
+ *     is_available toggle per day plus editable start/end times (save is a
+ *     separate button per row).
+ *  2. Recurring Extra Slot — weekly extra windows that open an otherwise-closed
+ *     weekday (day + times + optional provider + notes), with CRUD, a per-slot
+ *     enable switch and a delete confirm.
+ *  3. Extra / Custom Availability — one-off slots for a specific date (special
+ *     Sunday clinic, second provider's hours): CRUD, sorted upcoming-first,
+ *     delete confirm.
+ *
+ * conflictWithExisting / conflictWithRecurring mirror the server's overlap
+ * rules (same date-or-weekday + same provider scope) so bad input is caught
+ * before the mutation. The provider Select uses the NO_PROVIDER sentinel
+ * ("clinic-wide") because Radix mangles empty-string item values.
+ *
+ * These three feeds are what src/routes/booking.tsx uses to grey out closed
+ * dates and generate bookable slots.
+ *
+ * Related: src/lib/bookings.ts (slot types), src/lib/clinic.ts (toMinutes),
+ * src/hooks/queries/useAdmin.ts, src/routes/booking.tsx.
+ */
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";

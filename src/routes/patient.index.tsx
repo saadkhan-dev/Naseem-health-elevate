@@ -1,3 +1,28 @@
+/**
+ * Patient dashboard — URL "/patient/" (the index child of the src/routes/patient.tsx
+ * SOFT gate: signed-in patients only, guests see the sign-in card instead).
+ * Search params: ?focus=appointment&id=<uuid> deep-links + highlights a row
+ * (usePageFocus/useFocusHighlight), used by notification links.
+ *
+ * Page order: header with Book Appointment / Video Consultation CTAs ->
+ * ContinueWhereYouLeftOff (dismissable reminders for unpaid orders, unpaid
+ * video consultations and saved form drafts; per-item localStorage dismissals
+ * keyed by content fingerprints so a row reappears when its state changes) ->
+ * appointment cards (status/payment/reschedule badges; Join Video opens
+ * /video/$vcNo in a new tab while routing the SAME appointment's chat into this
+ * tab via ensureConsultationConversation; Chat, Cancel, an inline RescheduleDialog
+ * whose slot grid matches the booking page, accept/decline of a clinic-requested
+ * reschedule, and a PaymentDialog for submitting/resubmitting video payment
+ * proof) -> TestRecommendationsPanel -> ConsultationHistorySection ->
+ * NotificationsPanel + quick links to documents/orders. JoinVideoDialog is the
+ * fallback when an appointment has no VC code (or its chat could not be opened):
+ * the patient pastes the meeting link / VC-XXXXXX code (extractVcCode).
+ *
+ * Related: src/hooks/queries/usePatient.ts, src/hooks/useConsultation.ts,
+ * src/lib/patient-data.ts, src/lib/consultation-data.ts, src/lib/scroll.ts,
+ * src/components/notifications/NotificationList.tsx,
+ * src/components/site/VideoPaymentStep.tsx.
+ */
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";

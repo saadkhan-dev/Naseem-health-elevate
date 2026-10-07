@@ -602,6 +602,15 @@ async function attachPatientGender(
   });
 }
 
+/**
+ * Conversation summaries for one signed-in patient, via the
+ * `consultation_history_for_user` RPC, then enriched with patient gender.
+ *
+ * When the RPC fails (e.g. migration not applied), the equivalent direct
+ * table query (`loadConversationHistoryDirect`) is tried as a fallback; if
+ * that also fails, one error carrying both causes is thrown — history reads
+ * propagate errors rather than returning empty lists.
+ */
 export async function getPatientHistory(
   admin: SupabaseClient,
   userId: string,
@@ -631,6 +640,19 @@ export async function getPatientHistory(
   }
 }
 
+/**
+ * Conversation summaries for the staff chat list, via the
+ * `consultation_history_for_staff` RPC (search / status / date-range /
+ * has-attachments filters, scoped to `viewerId`), then enriched with patient
+ * gender.
+ *
+ * The one search box doubles as a date filter: a query that starts with
+ * digits is not sent as `p_search` at all, but applied afterwards as an
+ * `appointmentDate` prefix over the returned rows (name/email matching only
+ * happens for non-digit queries); any other query goes to the RPC as
+ * `p_search`. Uses the same RPC-then-direct-fallback strategy as
+ * `getPatientHistory`.
+ */
 export async function getStaffHistory(
   admin: SupabaseClient,
   filters: ConsultationHistoryFilters,
@@ -683,6 +705,12 @@ export async function getStaffHistory(
   }
 }
 
+/**
+ * Unread message count for a patient across all their conversations, via the
+ * `consultation_unread_for_user` RPC; when the RPC is unavailable the direct
+ * history query supplies the same total by summing `unreadCount`. Throws
+ * only when both strategies fail.
+ */
 export async function getUnreadTotalForUser(
   admin: SupabaseClient,
   userId: string,
@@ -710,6 +738,17 @@ export async function getUnreadTotalForUser(
 
 // --- Conversation detail -----------------------------------------------------
 
+/**
+ * Everything the chat header needs for one conversation: the conversation +
+ * appointment + participant list (profile names/genders) + saved summary,
+ * plus viewer-scoped flags (`myRole`, `mySenderRole`, `canSend`).
+ *
+ * Staff may open any conversation; a patient who has no participant row is
+ * re-admitted ONLY after `appointments.patient_id` proves they own the
+ * linked appointment (the self-heal branch above), otherwise "Forbidden" —
+ * the heal never widens access. `canSend` mirrors `status === "active"`, so
+ * read-only threads return false.
+ */
 export async function getConversationDetail(
   admin: SupabaseClient,
   input: { conversationId: string; viewerId: string; viewerRole: ConsultationRole },
@@ -820,6 +859,13 @@ export async function getConversationDetail(
 
 // --- Staff lifecycle actions -------------------------------------------------
 
+/**
+ * Staff-only toggle between `active` and `read_only` — every other value is
+ * rejected before the write, non-staff actors get "Forbidden". Moving to
+ * `read_only` stamps `ended_at`, moving back clears it, and the change is
+ * appended to the conversation event log. Returns the persisted status;
+ * throws on DB failure.
+ */
 export async function setConversationStatus(
   admin: SupabaseClient,
   input: {
@@ -852,6 +898,16 @@ export async function setConversationStatus(
   return data.status as ConversationStatus;
 }
 
+/**
+ * Staff-only upsert of the consultation summary — one row per conversation,
+ * updated when it already exists and inserted otherwise — followed by a
+ * `SUMMARY_SAVED` event in both branches.
+ *
+ * `doctor_id` is the ACTOR of this save, so a save by another staff member
+ * overwrites it (it is not a stable "treating doctor"). Missing text fields
+ * default to `""` and `follow_up_date` to `null`. Returns the stored row;
+ * throws for non-staff actors or an unknown conversation.
+ */
 export async function saveSummary(
   admin: SupabaseClient,
   input: {
@@ -1023,6 +1079,16 @@ const MESSAGE_FULL_SELECT = `
   reply_to:reply_to_id (id, body, sender_role, deleted_at, created_at)
 `;
 
+/**
+ * Append a text message to an active conversation. Requires an existing
+ * participant row (otherwise "Forbidden"), an `active` thread (otherwise
+ * "This conversation is read-only") and a body that trims to 1-4000
+ * characters; `replyToId` optionally links the quoted message. For
+ * patient → doctor messages an admin notification is created (deduped on the
+ * message id) — the reverse direction already fires through the
+ * `consultation_notify_patient` DB trigger, so it is deliberately not
+ * duplicated here. Throws on any failure, returns the fully-selected row.
+ */
 export async function sendMessage(
   admin: SupabaseClient,
   input: {
@@ -1135,6 +1201,17 @@ export async function uploadAttachment(
   });
 }
 
+/**
+ * The DB half of a file upload: once the bytes are already in Storage (see
+ * `uploadAttachment`), insert the `file` message — its `body` is the display
+ * file name — plus the `consultation_attachments` row pointing at the stored
+ * object, then log an `ATTACHMENT_UPLOADED` event. Same participant/active
+ * checks as `sendMessage`; a patient-sent file also notifies admins.
+ *
+ * The two inserts are separate writes (no transaction): if the attachment
+ * row fails, the error propagates but the already-inserted message row
+ * stays behind.
+ */
 export async function createFileMessage(
   admin: SupabaseClient,
   input: {
@@ -1208,6 +1285,15 @@ export async function createFileMessage(
   return (full ?? message) as unknown as ConsultationMessageRow;
 }
 
+/**
+ * Edit a message body (stamps `edited_at`). Authorization runs through
+ * `canActOnMessage`: staff may edit anything; patients only their OWN
+ * messages and only within `PATIENT_MESSAGE_MODIFY_WINDOW_MS` (30 min) —
+ * an own message older than the window raises the "older than 30 minutes"
+ * error, another sender's message raises "Forbidden" — followed by a
+ * participant check. Deleted messages cannot be edited. Logs a
+ * `MESSAGE_EDITED` event and returns `{ id, body, edited_at }`.
+ */
 export async function editMessage(
   admin: SupabaseClient,
   input: { messageId: string; body: string; actorUserId: string; actorRole: ConsultationRole },
@@ -1258,6 +1344,14 @@ export async function editMessage(
   return updated;
 }
 
+/**
+ * Soft-delete a message: the row stays for the audit trail but its `body`
+ * is blanked and `deleted_at` stamped (clients render a tombstone).
+ * Authorization matches `editMessage` (staff always; otherwise own message
+ * inside the 30-minute modify window; participant either way); a message
+ * that is already deleted raises "Message already deleted". Logs
+ * `MESSAGE_DELETED` and returns `{ id, deleted_at }`.
+ */
 export async function softDeleteMessage(
   admin: SupabaseClient,
   input: { messageId: string; actorUserId: string; actorRole: ConsultationRole },
@@ -1305,6 +1399,14 @@ export async function softDeleteMessage(
   return updated;
 }
 
+/**
+ * Pin or unpin a message (`is_pinned`, with `pinned_at` stamped when pinning
+ * and cleared when unpinning). Staff may pin anything; others only their own
+ * messages — note the 30-minute modify window does NOT apply here, only the
+ * sender check does — and the actor must be a conversation participant.
+ * Deleted messages are rejected. Logs `MESSAGE_PINNED` /
+ * `MESSAGE_UNPINNED` and returns `{ id, is_pinned, pinned_at }`.
+ */
 export async function togglePinMessage(
   admin: SupabaseClient,
   input: { messageId: string; pinned: boolean; actorUserId: string; actorRole: ConsultationRole },
@@ -1348,6 +1450,11 @@ export async function togglePinMessage(
 
 // --- Timeline (audit trail) --------------------------------------------------
 
+/**
+ * The conversation's audit trail — every `consultation_events` row, newest
+ * first. Readable by conversation participants and by staff; anyone else
+ * gets "Forbidden". No rows yield `[]`.
+ */
 export async function getTimeline(
   admin: SupabaseClient,
   input: { conversationId: string; viewerId: string; viewerRole: ConsultationRole },

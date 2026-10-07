@@ -1,3 +1,19 @@
+/**
+ * Password-recovery landing page — URL "/reset-password" (noindex, public).
+ * Reached from the email link Supabase sends after resetPasswordForEmail
+ * (requested on /admin/login, redirectTo: <origin>/reset-password).
+ *
+ * Because the clinic uses TWO Supabase clients, the recovery token can arrive
+ * on either one: the page listens for PASSWORD_RECOVERY (and an existing
+ * session) on both supabase and staffSupabase, shows a spinner until one is
+ * ready, then updates the password on whichever client actually holds the
+ * session (min 6 chars + confirmation check). finish() signs BOTH clients out —
+ * so a recovery session stored under the other client's key can never linger —
+ * and navigates to /admin/login.
+ *
+ * Related: src/lib/supabase.ts (supabase + staffSupabase),
+ * src/routes/admin.login.tsx.
+ */
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { Stethoscope, ArrowLeft, Loader2, KeyRound, CheckCircle2 } from "lucide-react";

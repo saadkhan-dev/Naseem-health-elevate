@@ -1,3 +1,19 @@
+/**
+ * Live video-call sessions: create a session for an appointment, then poll the
+ * session and join info (every 15s while a room is open), plus the admin
+ * notification config / resend controls.
+ *
+ * Consumers: `routes/admin.appointments.tsx` (useCreateVideoSession),
+ * `routes/video.$vcNo.tsx` and `routes/video_.$vcNo.chat.tsx` (useVideoJoin).
+ * Data layer: `@/lib/video-call`, `@/lib/notifications` and the
+ * `adminGetVideoNotificationConfig` / `adminResendVideoNotification` server
+ * functions from `@/lib/actions.functions`.
+ *
+ * ["videoSession", appointmentId] and ["videoJoin", vcNo] are invalidated by
+ * `useRealtimeSync.ts` (appointment/payment/video events refresh both).
+ * No call sites yet: `useVideoSession`, `useUpdateVideoStatus`,
+ * `useVideoNotificationConfig`, `useResendVideoNotification`.
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createVideoSession,

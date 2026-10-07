@@ -200,6 +200,20 @@ function looksLikeSpam(messages: ChatTurn[]): string | null {
 // Chat with the assistant
 // ---------------------------------------------------------------------------
 
+/**
+ * Server function behind the floating assistant chat (`AssistantChat.tsx`).
+ *
+ * SECURITY: the Gemini API key (`GEMINI_API_KEY`) is read from SERVER env
+ * only and sent to Google from here — it is never returned to, or bundled
+ * for, the browser. `CHATBOT_MODEL` optionally overrides the default model.
+ *
+ * Flow: optional-auth middleware → spam/duplicate guard → per-identity rate
+ * limits (guests 10/h & 50/day, signed-in 20/h & 100/day) → Gemini call →
+ * usage recorded in `chat_usage` via `recordChatEvent` on EVERY outcome
+ * (success / spam / rate_limited / failed), with token estimates whenever a
+ * Gemini call was attempted. Blocked and errored calls return friendly
+ * messages with `reply: null`; the key and system prompt are never echoed.
+ */
 export const chatWithAssistant = createServerFn({ method: "POST" })
   .middleware([optionalAuthMiddleware])
   .validator(chatRequestSchema)

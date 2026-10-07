@@ -27,6 +27,11 @@ import { APPOINTMENT_STATUS_LABELS } from "@/lib/notifications";
  *     fresh data (availability slots, services, products, ...) into existing
  *     queries immediately without 30-min staleTime waits or polling.
  *
+ * Mount points (each renders null and is mounted exactly once): the render-null
+ * wrappers below — `PublicContentRealtime` + `PatientRealtimeSync` in
+ * `routes/__root.tsx` (skipped on /admin), `AdminRealtimeSync` in
+ * `routes/admin.tsx` (staff client).
+ *
  * Nothing here is logged to the console: realtime payloads can contain
  * patient-visible text and must never surface in the browser console.
  */
@@ -103,6 +108,14 @@ const ADMIN_INVALIDATIONS: Record<string, readonly (readonly unknown[])[]> = {
   new_review: [["reviews"], ["admin", "reviews"]],
 };
 
+/**
+ * Admin half of the realtime bus: subscribes to `public.realtime_events` on
+ * the STAFF client (RLS only delivers rows an admin/doctor may read), maps
+ * each event `kind` to its query keys via `ADMIN_INVALIDATIONS`, and toasts
+ * NEW business objects (appointment, order, support message, review).
+ *
+ * Cleanup removes the single `realtime-events-admin` channel.
+ */
 export function useAdminRealtimeSync(client: SupabaseClient) {
   const qc = useQueryClient();
   const fresh = useRef(makeFreshGate());
@@ -178,6 +191,15 @@ const PATIENT_INVALIDATIONS: Record<string, readonly (readonly unknown[])[]> = {
   ],
 };
 
+/**
+ * Patient half of the realtime bus: subscribes to `public.realtime_events`
+ * on the public client with a `user_id = <userId>` filter, maps each `kind`
+ * via `PATIENT_INVALIDATIONS` and toasts status/payment/video/order changes
+ * the clinic made on the admin side.
+ *
+ * No-ops while `userId` is null/undefined (signed out). Cleanup removes the
+ * single `realtime-events-patient` channel.
+ */
 export function usePatientRealtimeSync(client: SupabaseClient, userId: string | null | undefined) {
   const qc = useQueryClient();
   const fresh = useRef(makeFreshGate());
@@ -296,6 +318,13 @@ const CONTENT_TABLE_KEYS: Record<string, readonly (readonly unknown[])[]> = {
   payment_methods: [["payment-methods"]],
 };
 
+/**
+ * Public-content freshness: one channel listens to every table listed in
+ * `CONTENT_TABLE_KEYS` (any event type) and invalidates the mapped public AND
+ * admin queries, so edits in the dashboard reach the live site without
+ * waiting for staleTime or polling. Cleanup removes the `realtime-content`
+ * channel.
+ */
 export function usePublicContentRealtime(client: SupabaseClient) {
   const qc = useQueryClient();
 
@@ -320,17 +349,24 @@ export function usePublicContentRealtime(client: SupabaseClient) {
 // Mountable render-null wrappers
 // ---------------------------------------------------------------------------
 
+/** Render-null mount for `useAdminRealtimeSync` — used ONCE in `routes/admin.tsx`. */
 export function AdminRealtimeSync({ client }: { client: SupabaseClient }) {
   useAdminRealtimeSync(client);
   return null;
 }
 
+/**
+ * Render-null mount for `usePatientRealtimeSync` — used ONCE in
+ * `routes/__root.tsx` (public routes only); derives the id from `useAuth()`,
+ * so it goes quiet while signed out.
+ */
 export function PatientRealtimeSync({ client }: { client: SupabaseClient }) {
   const { user } = useAuth();
   usePatientRealtimeSync(client, user?.id);
   return null;
 }
 
+/** Render-null mount for `usePublicContentRealtime` — used ONCE in `routes/__root.tsx`. */
 export function PublicContentRealtime({ client }: { client: SupabaseClient }) {
   usePublicContentRealtime(client);
   return null;

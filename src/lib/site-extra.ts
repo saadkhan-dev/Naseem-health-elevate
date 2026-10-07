@@ -8,6 +8,22 @@ import {
 } from "@/lib/actions.functions";
 import { FALLBACK_DOCTOR_PROFILE } from "@/lib/fallback-content";
 
+/**
+ * Public site extras — FAQs, doctor profile, support/review/order
+ * submission and the header search — all thin wrappers over the PUBLIC
+ * server functions in `src/lib/actions.functions.ts` (no session needed).
+ *
+ * `getDoctorProfile` is the only read with a fallback: when the database is
+ * unreachable or the profile row is missing it returns the snapshot from
+ * `fallback-content.ts`, so the About section is never blank. The write
+ * helpers (`sendSupportMessage`, `sendReview`, `submitOrder`) do nothing but
+ * forward — validation, notifications and (for orders) stock/pricing checks
+ * all happen server-side.
+ *
+ * Consumers: `hooks/queries/useSiteExtra.ts`, `routes/admin.faq.tsx`,
+ * plus the landing/footer/support forms.
+ */
+
 export interface Faq {
   id: string;
   category: string;

@@ -6,6 +6,11 @@ import { useEffect, useSyncExternalStore } from "react";
  * and reloads via localStorage, and — crucially — is shared across every
  * consumer via a small module-level store.
  *
+ * Consumers: `components/landing/FloatingDock.tsx`,
+ * `components/chat/AssistantChat.tsx`, `components/chat/FloatingRestore.tsx`,
+ * `components/site/SiteFooter.tsx`, `components/site/SignInBlink.tsx` —
+ * typically together with `useFloatingControls`.
+ *
  * Because the state lives in one place (and updates via `useSyncExternalStore`),
  * dismissing WhatsApp in the footer immediately reveals the restore control and
  * restoring either widget instantly brings back the button, with no manual page
@@ -72,6 +77,15 @@ function getServerSnapshot(): DismissState {
   return DEFAULT_STATE;
 }
 
+/**
+ * Subscribe to the shared dismissal store (one `useSyncExternalStore`
+ * subscription per caller, plus a `storage` listener that re-reads the flags
+ * when another tab changes them).
+ *
+ * @returns one boolean flag + a dismiss/restore action per widget; every
+ *   action writes localStorage first, then notifies all subscribers, so the
+ *   restore control appears/disappears without a reload.
+ */
 export function useFloatingDismiss() {
   // Keep the module store in sync when dismissal happens in another tab.
   useEffect(() => {

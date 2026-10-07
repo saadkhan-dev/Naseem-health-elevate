@@ -1,3 +1,19 @@
+/**
+ * Admin dashboard reads/writes (server-only): appointments, availability,
+ * services, products and the headline dashboard counters.
+ *
+ * Runs on the shared anon-key `supabase` client (`@/lib/supabase`), so RLS —
+ * including the `is_admin()` policies — still applies; this module is NOT a
+ * privilege bypass (see `./supabase-admin` for the service-role client).
+ * Mutations return `{ error }` and reads never throw: a failed query yields
+ * `[]` / `0` rather than an exception.
+ *
+ * Not imported by any current caller. The live admin surface reads through
+ * `src/lib/admin-data.ts` and `src/lib/actions.functions.ts` instead. The
+ * `./bookings` type import below is vestigial — `Service` and
+ * `AvailabilitySlot` are never referenced in this file.
+ */
+
 import { supabase } from "@/lib/supabase";
 import type { Service, AvailabilitySlot } from "./bookings";
 
@@ -31,6 +47,15 @@ export interface AppointmentWithDetails {
 
 // --- Appointments ---
 
+/**
+ * Every appointment (newest date/time first) with the patient's name/phone
+ * (`profiles`) and the service name joined in.
+ *
+ * `patient_email` is always `null`: the mapping only carries
+ * `profiles.full_name` / `profiles.phone`, and `patient_email` is not read
+ * off the row even though the `select("*")` fetches it. Query failure is
+ * swallowed and yields `[]`.
+ */
 export async function getAllAppointments(): Promise<AppointmentWithDetails[]> {
   const { data } = await supabase
     .from("appointments")
@@ -166,6 +191,14 @@ export interface DashboardStats {
   totalPatients: number;
 }
 
+/**
+ * Four independent head-count queries (all/pending/today appointments plus
+ * all profiles), run in parallel; each failure falls back to 0.
+ *
+ * "Today" is the UTC calendar date (`toISOString()`), not the clinic's fixed
+ * UTC+5 date (`@/lib/clinic`): between 00:00 and 05:00 clinic time this
+ * counts yesterday's appointments as today's.
+ */
 export async function getDashboardStats(): Promise<DashboardStats> {
   const today = new Date().toISOString().split("T")[0];
 

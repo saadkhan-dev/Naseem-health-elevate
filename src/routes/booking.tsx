@@ -1,3 +1,34 @@
+/**
+ * Appointment / video-consultation booking — URL "/booking" (public; use
+ * /booking?mode=video to preselect the online video flow). No auth required,
+ * but a signed-in patient gets their profile details prefilled.
+ *
+ * Flow (single page, two columns):
+ *   1. Choose service — useServices(); ?mode=video keeps only video services
+ *      (and auto-selects when there is just one), otherwise video services are
+ *      hidden. Home-visit services (isHomeVisitService) skip slots entirely.
+ *   2. Pick a date — react-day-picker calendar; a day is bookable when its
+ *      weekday appears in the weekly or recurring availability (openDays) or it
+ *      has a one-time custom slot (customDates); home visits accept any future
+ *      date. Past dates are always disabled (isDateBeforeTodayClinic).
+ *   3. Available slots — useTimeSlots(date, serviceId) renders the open times;
+ *      home visits instead show a free-text "preferred time" + contact fields.
+ *   4. Submit — useCreateAppointment (server recomputes fee, offer and
+ *      notifications): clinic/home bookings land on BookingConfirmation, video
+ *      bookings land on the prepaid VideoPaymentStep (VideoOfferCards above it).
+ *
+ * Robustness: the in-progress form is persisted with useFormDraft
+ * ("booking:appointment") and restored once on mount, useUnsavedChangesGuard
+ * blocks accidental navigation while dirty, profile prefill never overwrites
+ * touched fields (name/phone/email touched refs), the booking funnel is tracked
+ * (bookingStarted / bookingAbandoned / bookingCompleted / appointmentCreated)
+ * and a successful booking is stored via saveRecentAppointment + scrolled into
+ * view (useScrollToSuccess).
+ *
+ * Related: src/hooks/queries/useBookings.ts, src/lib/bookings.ts,
+ * src/lib/clinic.ts, src/components/site/BookingConfirmation.tsx,
+ * src/components/site/VideoPaymentStep.tsx, src/hooks/useFormDraft.ts.
+ */
 import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
@@ -132,6 +163,9 @@ function BookingPage() {
     enabled: !confirmed,
   });
   const restoredBooking = React.useRef(false);
+  // The first run of the write-back effect below is skipped: on mount the
+  // restore effect has not applied the saved draft yet (restored is still
+  // false), so that run would persist the empty initial state over it.
   const skipDraftWrite = React.useRef(true);
   const submittedRef = React.useRef(false);
 

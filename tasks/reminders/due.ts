@@ -1,3 +1,15 @@
+/**
+ * Nitro scheduled task — task id "reminders:due" (tasks/reminders/due.ts).
+ *
+ * nitro.config.ts registers it under `scheduledTasks: { "* * * * *": "reminders:due" }`,
+ * so the Worker's scheduled event fires it every minute (scanDirs: ["./"] is
+ * what lets Nitro see this top-level tasks/ folder). The run() body is a thin
+ * wrapper: it delegates the whole reminder pipeline — candidate selection,
+ * atomic claiming and WhatsApp/SMS/email sending — to
+ * sendDueAppointmentReminders() in src/lib/server/reminders.ts, using the
+ * service-role client from src/lib/server/supabase-admin.ts. No HTTP route
+ * exposes this task.
+ */
 import type { Task } from "nitro/types";
 import { getSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { sendDueAppointmentReminders } from "@/lib/server/reminders";

@@ -3,6 +3,11 @@ import type { ComponentType } from "react";
 /**
  * Public links for the clinic's pages. Google points at the official Google
  * Maps business listing; YouTube points to the clinic channel.
+ *
+ * This module is the single source of truth for the social/contact links and
+ * their icons, shared by the Home hero and the site footer. `GOOGLE_MAPS_URL`
+ * is the full map "share" URL (deep-linked to the clinic's Maps listing);
+ * `YOUTUBE_PLACEHOLDER` tracks the clinic channel.
  */
 export const GOOGLE_MAPS_URL =
   "https://www.google.com/maps/place/Rahat+Homeopathic+%26+physiotherapy+clinic+11c2+North+Karachi(Dr.Naseem+Ahmed)./@24.9687799,67.0610153,17z/data=!3m1!4b1!4m6!3m5!1s0x3eb341eb84332d53:0xd6833173c75c3d7!8m2!3d24.9687799!4d67.0610153!16s%2Fg%2F11kpts2x31!18m1!1e1?entry=ttu";

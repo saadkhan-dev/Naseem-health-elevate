@@ -1,3 +1,18 @@
+/**
+ * Public booking flow: services, availability (base/custom/recurring), the
+ * generated time slots for one date, appointment creation, and the
+ * check/recover status lookups used after checkout.
+ *
+ * Consumers: `routes/booking.tsx` (service + slot steps),
+ * `routes/appointment-status.tsx` (check/recover), and the sections that
+ * render services: `components/site/BookingPanel.tsx`, `ServicesSection.tsx`,
+ * `components/landing/LandingServicesSection.tsx`, `FeaturedVideoSection.tsx`.
+ * Data layer: `@/lib/bookings` (+ `@/lib/clinic`, `@/lib/notifications`).
+ *
+ * ["bookedSlots"], ["customAvailability"] and ["recurringAvailability"] are
+ * shared with `useAdmin.ts` and `usePatient.ts`: every slot-changing write on
+ * either side invalidates ["bookedSlots"], so calendars never show taken slots.
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getServices,

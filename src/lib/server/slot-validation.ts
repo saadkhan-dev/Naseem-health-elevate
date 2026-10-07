@@ -1,3 +1,21 @@
+/**
+ * Shared server-side slot rules (server-only) for appointments that carry a
+ * fixed time: date/time sanity, open-window membership and overlap.
+ *
+ * `validateAppointmentSlot` is the reusable checker — it backs admin and
+ * patient rescheduling plus both reschedule-approval flows (the four call
+ * sites in `src/lib/actions.functions.ts`). A new booking runs the
+ * equivalent checks inline there and reuses `getOpenAvailabilityWindows` for
+ * its slot grid. Date/time math uses the clinic's fixed UTC+5 helpers from
+ * `@/lib/clinic`; interval arithmetic comes from `@/lib/slot-logic`.
+ *
+ * This application-level scan is deliberately NOT the only guard: the DB
+ * enforces the same window atomically via the exact-slot unique index
+ * (`supabase/appointment-flow.sql`) and the duration-aware exclusion
+ * constraint (`supabase/booking-overlap-guard.sql`). Both layers must be
+ * preserved — the app scan alone is not atomic under concurrency.
+ */
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { todayInClinic, nowTimeInClinic, toMinutes } from "@/lib/clinic";
 import { intervalsOverlap } from "@/lib/slot-logic";

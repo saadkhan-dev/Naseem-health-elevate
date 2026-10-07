@@ -1,3 +1,18 @@
+/**
+ * Public marketing landing page — URL "/" (no auth, fully public).
+ *
+ * Single long-scroll page composed from src/components/landing/* (hero, stats,
+ * about, featured video, services, booking CTA, dark product/disease/video/
+ * review wraps, contact, floating dock) and src/components/site/* (Nav,
+ * ConsultationProducts, DiseasesSection, VideoGallery, ReviewsSection, Footer).
+ *
+ * Head carries SEO meta plus a schema.org @graph (WebSite / MedicalClinic /
+ * Person) for the clinic; canonical points at https://rahathomeophysioclinic.com/.
+ * The booking section anchor is "#booking" (deep-linked from the patient
+ * dashboard) and the video section "#video-consultation".
+ *
+ * Related: src/components/landing/*, src/components/site/*, src/routes/booking.tsx.
+ */
 import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Nav } from "@/components/site/Nav";
@@ -103,6 +118,9 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
+// Scroll to the top only on the very first home load of the session — later
+// client-side returns to "/" keep the browser's scroll restoration, and a
+// deep link with a #hash must never be overridden.
 let isFirstHomeLoad = true;
 
 function Index() {

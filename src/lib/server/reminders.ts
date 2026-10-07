@@ -197,6 +197,14 @@ async function finishReminder(
  * Send every due reminder exactly once. Rows claimed but not delivered
  * (e.g. a worker crash) are reclaimed on the next run once their `updated_at`
  * stamp goes stale. `env` is injectable for tests.
+ *
+ * Cron entry point: the Nitro scheduled task in `tasks/reminders/due.ts`
+ * (task id `reminders:due`, every minute per `nitro.config.ts`); the admin
+ * "Send due now" action runs the same function.
+ *
+ * Status lifecycle per row: `scheduled` → `processing` → `sent` | `failed`,
+ * with `cancelled` for appointments that became ineligible (or vanished)
+ * before delivery. `sent` requires at least one channel to report `sent`.
  */
 export async function sendDueAppointmentReminders(
   admin: SupabaseClient,

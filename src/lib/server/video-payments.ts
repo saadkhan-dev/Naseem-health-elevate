@@ -520,6 +520,12 @@ export async function setVideoPaymentStatus(
     }
   }
 
+  // NOTE: none of these transitions touches `appointments.status` — every
+  // entry above records money only. Approval stays a separate admin action:
+  // `adminUpdateAppointmentStatus` (src/lib/actions.functions.ts) rejects
+  // `confirmed` for a video booking unless payment is settled
+  // (`payment_verified` or `waived`), so neither verifying nor waiving
+  // auto-confirms the appointment here.
   const updates: Record<string, string | number | null> = { payment_status: input.status };
   if (input.status === "payment_verified") {
     updates.payment_verified_at = new Date().toISOString();

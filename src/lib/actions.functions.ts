@@ -1,3 +1,45 @@
+/**
+ * Server functions — the entire HTTP API surface of the app.
+ *
+ * Every `createServerFn` here is an endpoint the browser calls through the
+ * React Query hooks in `src/hooks/queries/*` (and a few client libs such as
+ * `src/lib/payment.ts` / `src/lib/admin-data.ts`). This single file is grouped
+ * by `// --- section ---` banners:
+ *
+ *   - auth middleware        adminMiddleware / patientMiddleware / anyAuth /
+ *                            optionalAuth (the ONLY authorization boundary)
+ *   - booking + recovery     createBooking, check/recover appointment/order status
+ *   - appointment workflow   adminUpdateAppointmentStatus (state-machine + WhatsApp),
+ *                            admin/patient reschedule apply, patient claim/cancel
+ *   - availability           weekly, custom one-off, recurring slot editors
+ *   - catalog/content CRUD   services, products, videos, conditions, reviews, FAQs,
+ *                            doctor profile, store settings, delivery areas
+ *   - video                  session create, vcNo join lookup, LiveKit token,
+ *                            session events/status, notification resend
+ *   - payments               video (submit/verify/receipt/admin-set), order payment
+ *                            for signed-in and guest orders — business rules live in
+ *                            src/lib/server/video-payments.ts and order-payments.ts
+ *   - orders                 placeOrder, list/detail, reorder, order requests,
+ *                            admin status/delivery-charge/request moderation
+ *   - notifications          patient + admin notification lists and read state
+ *   - patient portal         profile, documents (storage), test recommendations
+ *   - support                public/patient submit, admin reply (email+SMS only)
+ *   - reminders/analytics    admin reminder CRUD + cron send, dashboards
+ *   - voice translation      Azure token grant + per-session interpreter state
+ *
+ * Security model (IMPORTANT):
+ *  - Authorization is enforced by the `.middleware(...)` chain here and by
+ *    Postgres RLS — never by the UI route. `adminMiddleware` requires the staff
+ *    session with role admin/doctor; `patientMiddleware` requires the patient
+ *    session and scopes writes to that user's own rows.
+ *  - Handlers use the service-role client (`getSupabaseAdmin`, RLS bypassing),
+ *    so every handler must re-check ownership/authorization itself.
+ *  - Notification sends are best-effort: a WhatsApp/email failure must never
+ *    fail the underlying booking, payment or status change.
+ *
+ * Repo navigation, data flows and env vars: see PROJECT_MAP.md.
+ */
+
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabase, staffSupabase } from "@/lib/supabase";
@@ -88,17 +130,10 @@ function paymentStatusEditable(status: string): boolean {
 }
 
 /**
- * TanStack Start server functions for every WRITE the app performs.
- *
- * Admin/doctor writes run through `adminMiddleware`: the client phase attaches
- * the caller's Supabase access token, and the server phase validates the token
- * (via the service-role client — it cannot be forged) and rejects anyone who is
- * not a `doctor` or `admin`. The service-role key bypasses RLS, so this check
- * is the authorization boundary. Reads stay on the anon client + RLS.
- *
- * `createBooking` is intentionally PUBLIC (guest booking, no login required).
- * It validates the payload server-side and re-checks slot availability to avoid
- * double-booking races.
+ * Auth model for this file: admin/doctor writes run through `adminMiddleware`
+ * below; reads stay on the anon client + RLS. `createBooking` is intentionally
+ * PUBLIC (guest booking, no login required) — payload validated server-side
+ * and the slot re-checked to avoid double-booking races.
  */
 
 // ---------------------------------------------------------------------------
@@ -113,6 +148,18 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 // Auth middleware (attach token on client, verify role on server)
 // ---------------------------------------------------------------------------
 
+/**
+ * THE admin/doctor authorization gate. The client phase attaches the STAFF
+ * session token (`staffSupabase` — never the patient client); the server phase
+ * validates it with the service-role client (tokens cannot be forged) and
+ * requires `profiles.role` ∈ {admin, doctor}, exposing `adminUserId` to the
+ * handler.
+ *
+ * Handlers using this middleware write through the RLS-bypassing service-role
+ * client, so this check — not Postgres RLS — is the authorization boundary.
+ * Never remove it from an admin endpoint; a missing/invalid token throws
+ * "Unauthorized", a wrong role throws "Forbidden".
+ */
 export const adminMiddleware = createMiddleware({ type: "function" })
   .client(async ({ next }) => {
     // Admin/doctor session comes from the DEDICATED staff client, never the
@@ -247,6 +294,16 @@ export interface CreateBookingResult {
   offerTitle: string | null;
 }
 
+/**
+ * Public appointment booking (guest or signed-in — no auth middleware).
+ *
+ * Validates the payload (`bookingSchema`), re-checks slot availability
+ * (validateAppointmentSlot + the DB overlap constraint as backstop), assigns a
+ * patient-facing `appointment_no` (ID_RETRY_ATTEMPTS on collision), inserts via
+ * the service-role client, then sends booking notifications best-effort
+ * (WhatsApp template `appointment_booked`, email, SMS) and returns the delivery
+ * results to the UI. Failures of notifications never fail the booking.
+ */
 export const createBooking = createServerFn({ method: "POST" })
   .middleware([optionalAuthMiddleware])
   .validator(bookingSchema)
@@ -567,6 +624,11 @@ export const createBooking = createServerFn({ method: "POST" })
 // Public — guest appointment status lookup (Appointment ID + phone/email)
 // ---------------------------------------------------------------------------
 
+/**
+ * Guest/signed-in status lookup: accepts an appointment ID (or contact
+ * details) and returns only the public-safe status projection — designed so a
+ * patient without an account can check a booking without exposing other rows.
+ */
 export const checkAppointmentStatus = createServerFn({ method: "POST" })
   .validator(
     z
@@ -789,6 +851,17 @@ const appointmentStatusSchema = z.enum([
   "no_show",
 ]);
 
+/**
+ * Admin appointment status transition — the appointment state machine.
+ *
+ * Rejects writes on terminal statuses (rejected/completed/no_show/cancelled),
+ * allows `confirmed` only from `pending` (and, for video consultations, only
+ * when payment is `payment_verified` or `waived`), stamps the change, then
+ * sends status-change notifications best-effort: WhatsApp maps `confirmed` →
+ * `appointment_confirmation`, `cancelled`/`rejected` → `appointment_cancelled`,
+ * other statuses → no WhatsApp template (reported not_configured). Also writes
+ * the in-app patient notification.
+ */
 export const adminUpdateAppointmentStatus = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(z.object({ id: uuidSchema, status: appointmentStatusSchema }))
@@ -1781,6 +1854,12 @@ interface VideoSessionRecord {
   created_at: string;
 }
 
+/**
+ * Create the LiveKit session for an approved appointment: allocates the
+ * patient-facing short code `vc_no` (retry on collision), creates the room
+ * reference in `video_sessions`, and sends the "video room ready" notification
+ * with the secure join link best-effort.
+ */
 export const adminCreateVideoSession = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
@@ -1817,6 +1896,13 @@ export const adminCreateVideoSession = createServerFn({ method: "POST" })
 // call completed/active) after their role is verified server-side.
 // ---------------------------------------------------------------------------
 
+/**
+ * Resolve a short video code (`vc_no`) into join details. Serves BOTH sides on
+ * one public route: patients are authorized by matching the appointment's own
+ * contact details, staff (admin/doctor session) can open any session — hence
+ * the `anyAuthMiddleware`. Returns `not_authorized` rather than leaking
+ * whether a code exists for someone else.
+ */
 export const getVideoJoinByVcNo = createServerFn({ method: "POST" })
   .middleware([anyAuthMiddleware])
   .validator(
@@ -1854,6 +1940,12 @@ export const getVideoJoinByVcNo = createServerFn({ method: "POST" })
 // roomAdmin grant; patients get a plain participant scoped to this room only.
 // ---------------------------------------------------------------------------
 
+/**
+ * Mint a short-lived LiveKit access token for an authorized join (same
+ * authorization path as `getVideoJoinByVcNo`). The `LIVEKIT_API_SECRET` never
+ * leaves `src/lib/server/livekit.ts`; the browser only ever receives the
+ * signed JWT.
+ */
 export const getVideoJoinToken = createServerFn({ method: "POST" })
   .middleware([anyAuthMiddleware])
   .validator(
@@ -1992,6 +2084,12 @@ export const verifyVideoPayment = createServerFn({ method: "POST" })
 // the appointment's payment as submitted for verification.
 // ---------------------------------------------------------------------------
 
+/**
+ * Patient uploads proof of payment for a video consultation: stores the
+ * receipt (payment-receipts storage bucket) and moves payment_status to
+ * `payment_submitted`. Purely a payment transition — the appointment status is
+ * untouched until an admin approves it.
+ */
 export const submitPaymentReceipt = createServerFn({ method: "POST" })
   .validator(submitReceiptSchema)
   .handler(async ({ data }) => {
@@ -2003,6 +2101,13 @@ export const submitPaymentReceipt = createServerFn({ method: "POST" })
 // Admin — verify / reject a video consultation payment
 // ---------------------------------------------------------------------------
 
+/**
+ * Admin sets a video consultation's payment_status (verified/failed/refunded/
+ * waived) via `setVideoPaymentStatus`. Records the payment decision ONLY — it
+ * never changes appointments.status; approval stays a separate admin action
+ * (`adminUpdateAppointmentStatus`), which itself requires verified/waived
+ * payment for video consultations. Sends the matching payment WhatsApp template.
+ */
 export const adminSetVideoPaymentStatus = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
@@ -2020,6 +2125,12 @@ export const adminSetVideoPaymentStatus = createServerFn({ method: "POST" })
 // Public — submit payment proof for a signed-in patient's own order
 // ---------------------------------------------------------------------------
 
+/**
+ * Signed-in patient submits payment proof for their own order (identifier =
+ * order id). Moves payment_status to `payment_submitted`; business rules and
+ * receipt handling live in src/lib/server/order-payments.ts. The order status
+ * is untouched — payment verification never approves an order.
+ */
 export const submitOrderPayment = createServerFn({ method: "POST" })
   .middleware([patientMiddleware])
   .validator(
@@ -2060,6 +2171,11 @@ export const submitOrderPayment = createServerFn({ method: "POST" })
 // Public — guest order payment (Order ID + contact lookup, no login needed)
 // ---------------------------------------------------------------------------
 
+/**
+ * Guest checkout payment submission: the order is addressed by the guest
+ * identifier captured at checkout (no auth session), so authorization is the
+ * unguessable identifier + contact match documented in order-payments.ts.
+ */
 export const submitGuestOrderPayment = createServerFn({ method: "POST" })
   .middleware([optionalAuthMiddleware])
   .validator(
@@ -2132,6 +2248,12 @@ export const submitGuestOrderReceipt = createServerFn({ method: "POST" })
 // Public — order payment status lookup (Order ID + contact, no login needed)
 // ---------------------------------------------------------------------------
 
+/**
+ * Admin verifies a GUEST order payment (order addressed by its public
+ * identifier + contact match, not by session). Delegates the transition rules
+ * to verifyOrderPaymentByIdentifier; verified records the payment only —
+ * approval is still adminUpdateOrderStatus.
+ */
 export const verifyGuestOrderPayment = createServerFn({ method: "POST" })
   .middleware([optionalAuthMiddleware])
   .validator(
@@ -2162,6 +2284,13 @@ export const verifyGuestOrderPayment = createServerFn({ method: "POST" })
 // Admin — verify / reject / refund / waive an order payment
 // ---------------------------------------------------------------------------
 
+/**
+ * Admin verifies/fails/refunds/waives an order payment via
+ * `setOrderPaymentStatus`. `payment_verified` records the payment only (order
+ * stays pending until the separate Approve action); `waived` deliberately keeps
+ * the legacy auto-confirm for pending orders. Sends the matching order payment
+ * WhatsApp template and the in-app notification.
+ */
 export const adminSetOrderPaymentStatus = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
@@ -2309,6 +2438,13 @@ export const adminDeleteVideoOffer = createServerFn({ method: "POST" })
 // Admin — reschedule an appointment (same slot validation as booking)
 // ---------------------------------------------------------------------------
 
+/**
+ * Admin-side reschedule: validates the new slot (overlap + availability),
+ * applies it immediately (no patient confirmation step), and notifies with the
+ * `appointment_rescheduled` template. Patient-initiated rescheduling goes
+ * through patientRescheduleAppointment → patientApplyRescheduleAppointment,
+ * which waits for admin approval.
+ */
 export const adminRescheduleAppointment = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
@@ -2639,6 +2775,11 @@ export const patientGetMyAppointments = createServerFn({ method: "POST" })
 // Patient — link a previously booked (guest) appointment to my account
 // ---------------------------------------------------------------------------
 
+/**
+ * Link a guest-booked appointment to the signed-in patient's account — only
+ * when the caller's contact details MATCH the booking and it is still
+ * unclaimed (no takeover of someone else's appointment).
+ */
 export const patientClaimAppointment = createServerFn({ method: "POST" })
   .middleware([patientMiddleware])
   .validator(
@@ -2691,6 +2832,12 @@ export const patientClaimAppointment = createServerFn({ method: "POST" })
 // Patient — cancel my appointment
 // ---------------------------------------------------------------------------
 
+/**
+ * Patient cancels their OWN appointment (ownership verified server-side,
+ * terminal states rejected), releases any used video-offer slot, and sends the
+ * `appointment_cancelled` notification best-effort — same template the admin
+ * cancel uses, because it is one patient-facing event.
+ */
 export const patientCancelAppointment = createServerFn({ method: "POST" })
   .middleware([patientMiddleware])
   .validator(z.object({ id: uuidSchema }))
@@ -2747,6 +2894,12 @@ export const patientCancelAppointment = createServerFn({ method: "POST" })
 // Patient — reschedule my appointment (same rules as admin reschedule)
 // ---------------------------------------------------------------------------
 
+/**
+ * Patient requests a reschedule (sets reschedule_status=pending with the
+ * requested slot); an admin later applies it via
+ * adminApplyRescheduleAppointment. No slot is moved until then, so the old
+ * booking keeps holding its time.
+ */
 export const patientRescheduleAppointment = createServerFn({ method: "POST" })
   .middleware([patientMiddleware])
   .validator(z.object({ id: uuidSchema, date: dateSchema, time: timeSchema.nullable().optional() }))
@@ -3410,6 +3563,14 @@ const orderItemSchema = z.object({
   quantity: z.number().int().min(1).max(50),
 });
 
+/**
+ * Place a product order (guest or signed-in): validates items/prices against
+ * the live product rows (never trusts client prices), resolves delivery charge
+ * from store settings + delivery area, allocates the human-readable `order_no`
+ * (ID_RETRY_ATTEMPTS on collision), inserts orders + order_items in one go,
+ * then sends the `order_placed` WhatsApp + email notification best-effort and
+ * returns the delivery results with the order number.
+ */
 export const placeOrder = createServerFn({ method: "POST" })
   .middleware([optionalAuthMiddleware])
   .validator(
@@ -4178,6 +4339,11 @@ async function createSupportMessageRecord(
   return { id: inserted.id as string, error: null };
 }
 
+/**
+ * Public contact form (no login). Inserts as an open support message and
+ * pings the staff via the in-app admin notification (realtime bell); no
+ * outbound email/SMS/WhatsApp is sent to the sender at this point.
+ */
 export const submitSupportMessage = createServerFn({ method: "POST" })
   .validator(
     z.object({
@@ -4356,6 +4522,11 @@ export const adminUpdateSupportMessage = createServerFn({ method: "POST" })
     return { error: error?.message ?? null };
   });
 
+/**
+ * Admin replies to a support message: stores the reply and notifies the
+ * sender by email/SMS only — WhatsApp is deliberately excluded (no approved
+ * template exists for support replies; see sendSupportReplyNotifications).
+ */
 export const adminReplySupportMessage = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
@@ -4660,6 +4831,15 @@ export const adminGetOrders = createServerFn({ method: "GET" })
     return { error: error?.message ?? null, orders: data ?? [] };
   });
 
+/**
+ * Admin order pipeline transition (confirm/approve, ship, deliver, cancel).
+ *
+ * Validates the transition, writes the row + order_status_history entry, then
+ * selects the WhatsApp template explicitly: approved → `order_confirmed`,
+ * cancelled → `order_cancelled` (admin note becomes the cancellation reason),
+ * anything else → `order_status_update`. Approving is an explicit clinic act —
+ * it is never implied by payment verification (see adminSetOrderPaymentStatus).
+ */
 export const adminUpdateOrderStatus = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
@@ -5000,6 +5180,11 @@ export const adminCancelReminder = createServerFn({ method: "POST" })
     return { error: error?.message ?? null };
   });
 
+/**
+ * Manual "send due reminders now" — same code path the every-minute Nitro cron
+ * task (tasks/reminders/due.ts → `reminders:due`) runs, exposed to admins so
+ * reminders can be flushed on demand without waiting for the schedule.
+ */
 export const adminSendDueReminders = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator((d: unknown) => d as undefined)
@@ -5040,6 +5225,12 @@ export const adminGetLiveAnalytics = createServerFn({ method: "GET" })
 // Depends on AZURE_SPEECH_KEY + AZURE_SPEECH_REGION — see README.
 // ---------------------------------------------------------------------------
 
+/**
+ * Mint an Azure Speech access token for the in-call interpreter. The
+ * `AZURE_SPEECH_KEY` is read only inside src/lib/server/speech-token.ts
+ * (server-only); the browser receives a short-lived token plus region. Returns
+ * a clear error (never the key) when Azure is unconfigured.
+ */
 export const getVoiceTranslationToken = createServerFn({ method: "POST" })
   .middleware([anyAuthMiddleware])
   .validator(

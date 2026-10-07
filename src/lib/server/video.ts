@@ -1,3 +1,16 @@
+/**
+ * Minimal `video_sessions` CRUD (server-only) — the predecessor to
+ * `./video-sessions.ts`.
+ *
+ * Runs on the shared anon-key `supabase` client (`@/lib/supabase`), so RLS
+ * applies. Room names here use the `naseem-…` pattern, not the `vc_no`
+ * short-code rooms minted by `./video-sessions.ts`; there is no
+ * LiveKit token minting, `vc_no` handling or open-leg reuse in this module.
+ *
+ * Not imported by any current caller; the live join/notification flow goes
+ * through `./video-sessions.ts` + `src/lib/actions.functions.ts`.
+ */
+
 import { supabase } from "@/lib/supabase";
 
 export interface VideoSession {
@@ -10,6 +23,11 @@ export interface VideoSession {
   created_at: string;
 }
 
+/**
+ * Insert a `scheduled` session for `appointmentId` with a generated
+ * `naseem-{12-char-appointment-slug}-{base36 timestamp}` room name and
+ * return the created row. DB failure is returned, not thrown.
+ */
 export async function createVideoSession(appointmentId: string): Promise<{
   error: string | null;
   session: VideoSession | null;
@@ -44,6 +62,13 @@ export async function getVideoSessionByAppointment(
   return data;
 }
 
+/**
+ * Move a session to `scheduled` | `active` | `completed`. The lifecycle
+ * timestamps are stamped here, not by the caller: `started_at` on every call
+ * with `status: "active"` (so repeating it refreshes the stamp) and
+ * `ended_at` on every call with `status: "completed"`; other statuses touch
+ * neither timestamp.
+ */
 export async function updateVideoSessionStatus(
   sessionId: string,
   status: "scheduled" | "active" | "completed",

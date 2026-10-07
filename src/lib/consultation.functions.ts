@@ -94,6 +94,12 @@ type TokenBundle = { publicToken: string | null; staffToken: string | null };
  */
 const surfaceField = z.enum(["public", "staff"]).optional();
 
+/**
+ * Builds the per-endpoint auth middleware: resolves exactly one identity
+ * (public or staff session, per the caller-declared `surface`) to
+ * `context.userId` / `context.role`, and throws `Forbidden` when no token
+ * resolves to one of the allowed `roles`. See {@link ConsultAuthContract}.
+ */
 const consultationAuthMiddleware = ({ roles, prefer }: ConsultAuthContract) =>
   createMiddleware({ type: "function" })
     .client(async ({ next, data }) => {
@@ -413,6 +419,11 @@ export const consultationGetAttachmentUrl = createServerFn({ method: "POST" })
     });
   });
 
+/**
+ * Send a text message. The server re-checks that the verified caller is a
+ * participant of the conversation and that it is not read-only; sender id and
+ * role come from the token, never from the payload.
+ */
 export const consultationSendMessage = createServerFn({ method: "POST" })
   .middleware([
     consultationAuthMiddleware({ roles: ["patient", "doctor", "admin"], prefer: "public" }),

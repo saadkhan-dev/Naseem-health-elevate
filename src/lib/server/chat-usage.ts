@@ -38,6 +38,13 @@ export interface ChatMessageCounts {
 // Writes
 // ---------------------------------------------------------------------------
 
+/**
+ * Append one `chat_usage` row (success / failed / rate_limited / spam).
+ *
+ * Best-effort: a tracking failure is swallowed so usage logging can never
+ * break the chat itself. `message` and `error` are hard-truncated to 500
+ * characters each, and missing token counts default to 0.
+ */
 export async function recordChatEvent(input: {
   identity: ChatIdentity;
   status: ChatEventStatus;
@@ -69,6 +76,14 @@ export async function recordChatEvent(input: {
 // Rate limiting reads
 // ---------------------------------------------------------------------------
 
+/**
+ * Rows for this identity since `sinceIso` that count against the quota.
+ * Only `success` and `failed` are counted: `rate_limited` and `spam` rows
+ * are rejections that never reached the AI, and letting them consume quota
+ * too would penalize a caller twice for one blocked attempt. The per-identity
+ * filter matches signed-in users on `user_id`, guests on
+ * `(user_id IS NULL, client_id)`.
+ */
 async function countSince(identity: ChatIdentity, sinceIso: string): Promise<number> {
   const admin = getSupabaseAdmin();
   let query = admin
@@ -85,6 +100,13 @@ async function countSince(identity: ChatIdentity, sinceIso: string): Promise<num
   return count ?? 0;
 }
 
+/**
+ * Rolling 1-hour and 24-hour quota usage for this identity, read as two
+ * parallel head counts (`CHAT_LIMITS` is compared against these by the chat
+ * server function). Guests are keyed on `(user_id IS NULL, client_id)` so
+ * separate localStorage ids never pool their quota, and a read failure
+ * returns `{ hour: 0, day: 0 }` — the chat fails open rather than blocking.
+ */
 export async function getChatMessageCounts(identity: ChatIdentity): Promise<ChatMessageCounts> {
   try {
     const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -124,7 +146,7 @@ export interface ChatUsageRecentEntry {
 export interface ChatUsageStats {
   ok: boolean;
   range: ChatUsageRange;
-  /** All-time rows (capped at the fetch limit). */
+  /** Rows fetched for the selected range (capped at 5000 — approximate when larger). */
   total: number;
   today: number;
   last7Days: number;
@@ -215,6 +237,18 @@ function emptyStats(range: ChatUsageRange): ChatUsageStats {
   };
 }
 
+/**
+ * Aggregated stats for the admin Chat Usage panel.
+ *
+ * Row-level figures (status split, unique identities, token estimates,
+ * daily buckets, the recent 25) are computed in JS from one fetch capped at
+ * 5000 rows — so they are approximate for large ranges — while `today`,
+ * `last7Days` and `last30Days` are exact head counts run in the same
+ * `Promise.all`. Days bucket in the clinic timezone (Asia/Karachi): `today`
+ * starts at clinic midnight (+05:00), the 7d/30d windows at `now`. Any
+ * query error is logged and answered with `emptyStats` (`ok: false`) —
+ * this function never throws.
+ */
 export async function getChatUsageStats(range: ChatUsageRange): Promise<ChatUsageStats> {
   const admin = getSupabaseAdmin();
   const now = new Date();

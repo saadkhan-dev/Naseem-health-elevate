@@ -16,6 +16,10 @@ import { scrollToElement } from "@/lib/scroll";
  *
  * It is intentionally independent of the notification deep-link focus
  * (`usePageFocus`/`useFocusHighlight`) — those pages don't combine both.
+ *
+ * Consumers: `routes/checkout.tsx` (order placed), `routes/booking.tsx`
+ * (confirmation panel) and `routes/appointment-status.tsx` (result +
+ * recovery panels — two independent instances on the same page).
  */
 export function useScrollToSuccess<T extends HTMLElement>(active: boolean) {
   const ref = useRef<T>(null);

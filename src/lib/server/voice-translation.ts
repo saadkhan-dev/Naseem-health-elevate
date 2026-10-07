@@ -45,6 +45,14 @@ const VIDEO_TRANSLATION_DEFAULT: VideoTranslationState = {
   patientLanguage: "",
 };
 
+/**
+ * Read the interpreter state for a consultation by its `vc_no`: the doctor's
+ * `enabled` toggle plus the doctor-chosen patient language.
+ *
+ * A DB failure or an unknown code returns `{ state: null, error }`; a legacy
+ * persisted language ("auto" or anything the build no longer knows) is
+ * normalized to `""` so a reconnecting client never renders it.
+ */
 export async function getVideoTranslationState(
   admin: SupabaseClient,
   vcNo: string,

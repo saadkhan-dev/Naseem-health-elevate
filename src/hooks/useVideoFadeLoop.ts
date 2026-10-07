@@ -1,5 +1,15 @@
 import { useEffect, type RefObject } from "react";
 
+/**
+ * Seamless loop for a muted background <video>: fade out over the last 500ms,
+ * cut to the start when it ends, fade back in — hiding the restart jump.
+ *
+ * Consumer: `components/landing/LandingHero.tsx` (decorative hero loop; pairs
+ * with `usePauseOffscreenVideo` on the same ref). Drives the element's inline
+ * `style.opacity` through `requestAnimationFrame` and three DOM listeners
+ * (`canplay`, `timeupdate`, `ended`), all removed in the effect cleanup
+ * together with any in-flight frame. Client-only: it must not run during SSR.
+ */
 export function useVideoFadeLoop(videoRef: RefObject<HTMLVideoElement | null>) {
   useEffect(() => {
     const video = videoRef.current;

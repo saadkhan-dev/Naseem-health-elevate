@@ -1,3 +1,20 @@
+/**
+ * Staff (admin / doctor) authentication state for the Admin Panel.
+ *
+ * Consumers: `routes/__root.tsx` mounts `StaffAuthProvider` ONCE (it wraps
+ * `AuthProvider`); `useStaffAuth()` guards `routes/admin.tsx` (redirects to
+ * `/admin/login` until role is admin/doctor), `routes/admin.login.tsx`,
+ * `routes/admin.consultations.tsx` and `components/consultation/
+ * FloatingConsultationChat.tsx` (staff chat surface).
+ *
+ * Key deps: `staffSupabase` from `@/lib/supabase` (storage key
+ * `sb-<project>-staff-auth-token`) + `signInStaff`/`signOutStaff`/`getProfile`
+ * from `@/lib/auth` — sign-in is rejected for non admin/doctor roles there.
+ *
+ * Warning: fully independent from the public/patient session (`useAuth.tsx`);
+ * keeping the two clients separate is what stops an admin login from showing
+ * up as "signed in" on the public website.
+ */
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { staffSupabase } from "@/lib/supabase";
@@ -124,6 +141,12 @@ export function StaffAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Read the staff auth state and actions. Outside a `StaffAuthProvider` it
+ * returns the inert defaults (so `loading` stays `true` forever) — the admin
+ * guard would then spin forever, so only call it inside the provider mounted
+ * in `__root.tsx`.
+ */
 export function useStaffAuth() {
   return useContext(StaffAuthContext);
 }

@@ -16,6 +16,14 @@ interface UsePauseOffscreenVideoOptions {
  * and battery while they can't be seen — the biggest speed/jank win on mobile,
  * where several full-width videos exist below the fold. The visuals are
  * unchanged: a video only plays (and only gets decoded) while it is near view.
+ *
+ * Consumers: `components/landing/LandingHero.tsx`,
+ * `LandingServicesSection.tsx` and `FeaturedVideoSection.tsx` (the latter
+ * passes `shouldPlay: () => isPlaying` so its play/pause control wins).
+ * Requires the video to be muted + `playsInline` (the hook never touches
+ * those), otherwise `play()` can be rejected by the autoplay policy.
+ * Cleanup disconnects the observer and the `visibilitychange`
+ * listener — one observer per call, tied to `videoRef`.
  */
 export function usePauseOffscreenVideo(
   videoRef: RefObject<HTMLVideoElement | null>,

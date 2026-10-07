@@ -1,6 +1,19 @@
 import { z } from "zod";
 
 /**
+ * Shared Zod schemas for the public booking, recovery and prepaid payment
+ * forms — one definition used by BOTH the client form and the server
+ * functions, so the two sides can never drift apart.
+ *
+ * Recurring security rule: every lookup/verification form requires at least
+ * one contact method (phone or email) in addition to the ID/name, so patient
+ * data cannot be enumerated by guessing identifiers.
+ *
+ * Related: `src/lib/payment.ts` re-exports `submitPaymentSchema` for the UI;
+ * the server handlers live in `src/lib/actions.functions.ts`.
+ */
+
+/**
  * Shared validation for the public guest booking form.
  *
  * A patient must provide a name and at least ONE contact method — phone number

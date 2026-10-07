@@ -1,3 +1,19 @@
+/**
+ * Patient / public authentication state (Supabase Auth, PUBLIC client).
+ *
+ * Consumers: `routes/__root.tsx` mounts `AuthProvider` ONCE around the entire
+ * app; `useAuth()` is read by `components/site/Nav.tsx`, the auth forms/modal,
+ * `booking.tsx`, `checkout.tsx`, `appointment-status.tsx`, `video_.$vcNo.chat.tsx`
+ * and every `patient.*` route.
+ *
+ * Key deps: the anon `supabase` client (`@/lib/supabase`, storage key
+ * `sb-<project>-public-auth-token`) and the auth helpers in `@/lib/auth`.
+ *
+ * Warning: PATIENT session only — the staff session lives on a separate client
+ * (`useStaffAuth.tsx`) and can never leak in here. All state is client-side
+ * (nothing is read during SSR), and the auth listener is unsubscribed on
+ * unmount, so mounting this provider twice would double-fetch profiles.
+ */
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
@@ -137,6 +153,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Read the patient auth state and actions. Outside an `AuthProvider` it returns
+ * the inert defaults from the context (so `loading` stays `true` forever) —
+ * components must be rendered inside the provider mounted in `__root.tsx`.
+ */
 export function useAuth() {
   return useContext(AuthContext);
 }

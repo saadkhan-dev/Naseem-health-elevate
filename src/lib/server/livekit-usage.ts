@@ -163,6 +163,19 @@ export async function estimateParticipantMinutes(
   return { minutes: Math.round(totalMs / 60_000), source: "app-tracked" };
 }
 
+/**
+ * Assemble the whole admin "LiveKit Usage" panel payload. Sources are never
+ * mixed up: `allowances[].limit` is the documented Build-plan constant,
+ * `live` concurrency comes from the LiveKit REST API (`listRooms`), tracked
+ * minutes come from `estimateParticipantMinutes`, and anything the plan's
+ * Analytics API cannot provide is reported as `used: null` /
+ * `source: "unavailable"` rather than guessed.
+ *
+ * Failure handling: LiveKit not configured -> `ok: false` with the missing
+ * env vars and an empty allowance list; a REST API failure degrades only the
+ * live values (`live.warning` + `source: "unavailable"`) while the snapshot
+ * itself stays `ok: true`.
+ */
 export async function getLiveKitUsageSnapshot(
   admin: SupabaseClient,
 ): Promise<LiveKitUsageSnapshot> {

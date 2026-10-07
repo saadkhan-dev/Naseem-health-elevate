@@ -363,6 +363,18 @@ export function createSilentAudioTrack(): MediaStreamTrack {
   return silentDest.stream.getAudioTracks()[0];
 }
 
+/**
+ * The engine instance for one participant: builds and runs the realtime
+ * translation pipeline (mic / remote track → worklet + VAD → Azure
+ * STT+translation → neural TTS → published track handed to the UI via
+ * `onOutputTrack`). One instance per browser tab.
+ *
+ * Lifecycle: `start(localMic, remote)` begins listening for the given LiveKit
+ * tracks (pass `null` when a side has no audio yet — e.g. the patient with no
+ * published mic), `setPatientLanguage(code)` re-targets translation in
+ * flight, `stop()` tears the Azure recognizer/synthesizer down (used on
+ * leave/toggle) and `dispose()` releases the whole AudioContext graph.
+ */
 export class VoiceTranslationEngine {
   private opts: VoiceTranslationEngineOptions;
   /** Live patient language (a `SupportedLanguage.code`); target+voice on the doctor side, STT source on the patient side. */

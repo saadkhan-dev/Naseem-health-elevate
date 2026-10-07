@@ -1,3 +1,19 @@
+/**
+ * Admin Panel part two: FAQs, support inbox, doctor profile, patient documents
+ * and test recommendations, orders / order requests, reminders, and the
+ * analytics screens (range query + live polling variant).
+ *
+ * Consumers: `routes/admin.analytics.tsx`, `admin.doctor.tsx`,
+ * `admin.documents.tsx`, `admin.faq.tsx`, `admin.orders.tsx`,
+ * `admin.reminders.tsx`, `admin.support.tsx`. Data layer: `@/lib/admin-extra`
+ * (staff server functions).
+ *
+ * Keys are shared on purpose: ["admin","orders"] and ["admin","orderRequests"]
+ * are also invalidated by `useShop.ts`, while ["faqs","public"] and
+ * ["doctor-profile","public"] are the PUBLIC keys queried in `useSiteExtra.ts`
+ * (admin edits must reach the live site, so each write invalidates both) and
+ * ["support","admin"] is the inbox refilled by the public support form.
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getFaqsAdmin,

@@ -1,3 +1,33 @@
+/**
+ * Video consultation room — URL "/video/$vcNo" (noindex).
+ *
+ * Auth model: the short VC code IS the credential, verified on the SERVER.
+ * useVideoJoin(vcNo) polls getVideoJoinByVcNo() (src/lib/actions.functions.ts,
+ * wrapped by src/lib/video-call.ts) every 15s and returns the session plus its
+ * appointment only if the code resolves — there is no client-side ownership
+ * check to bypass. ?as=doctor requests the staff view, and that needs a real
+ * staff session: the server returns join.sessionId only to an admin/doctor
+ * caller, so doctorReady fails and the "Not Authorized" card shows otherwise.
+ * getVideoJoinToken() additionally scopes the minted LiveKit JWT (roomAdmin for
+ * staff, plain participant for patients) using the caller's token.
+ *
+ * States: spinner (JOIN_TIMEOUT_MS -> retry card), unavailable/completed cards,
+ * the join card (appointment summary, LiveKit-not-configured warning), and —
+ * once handleJoin() mints a token with getVideoJoinToken() — the embedded
+ * LiveKit room (LiveKitVideoRoom) filling the page.
+ *
+ * Chat: FloatingConsultationChat rides along for signed-in patients (viewer
+ * "patient") and, on the active staff room, for staff (viewer "staff"), always
+ * bound to this appointment's existing conversation; the doctor's "Open
+ * Consultation Chat" button navigates to /admin/consultations/$id instead of
+ * floating. Join/leave are tracked as videoJoined / videoEnded analytics.
+ *
+ * Related: src/hooks/queries/useVideo.ts, src/lib/video-call.ts,
+ * src/lib/actions.functions.ts (getVideoJoinByVcNo, getVideoJoinToken),
+ * src/components/video/VideoCallRoom.tsx,
+ * src/components/consultation/FloatingConsultationChat.tsx,
+ * src/routes/video_.$vcNo.chat.tsx (the full-page chat sibling).
+ */
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";

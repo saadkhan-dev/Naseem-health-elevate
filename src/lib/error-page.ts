@@ -1,3 +1,8 @@
+/**
+ * Dependency-free HTML error page (inline CSS, no framework) rendered when the
+ * app fails to boot, so visitors get a "Try again / Go home" screen instead
+ * of a blank 500. Consumed by `src/server.ts` via `renderErrorPage()`.
+ */
 export function renderErrorPage(): string {
   return `<!doctype html>
 <html lang="en">

@@ -10,6 +10,24 @@ import {
 import type { NotificationResult } from "@/lib/notifications";
 import type { LiveKitUsageSnapshot } from "@/lib/server/livekit-usage";
 
+/**
+ * Video-consultation call layer — two halves:
+ *  - ADMIN: create/reuse a `video_sessions` room for an appointment and move
+ *    it through `scheduled → active → completed` (all via `admin*` server
+ *    functions, so staff auth runs server-side);
+ *  - JOIN: look a room up by its patient-facing code (`vcNo`, format
+ *    `VC-XXXXXX`), mint the LiveKit join JWT and report join/leave events.
+ *    The join/token calls require a session (`anyAuthMiddleware`) — the
+ *    internal session UUID is returned only to doctor/admin callers.
+ *
+ * Warnings: the LiveKit API secret never reaches the browser; when LiveKit
+ * env vars are missing the helpers report `livekitConfigured: false`
+ * instead of throwing, so the page can explain the problem.
+ *
+ * Consumers: `hooks/queries/useVideo.ts`, `routes/video.$vcNo.tsx`,
+ * `components/video/VideoCallRoom.tsx`, `components/admin/LiveKitUsagePanel.tsx`.
+ */
+
 export interface VideoSession {
   id: string;
   appointment_id: string;

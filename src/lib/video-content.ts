@@ -1,6 +1,16 @@
 import { supabase } from "@/lib/supabase";
 import { adminCreateVideo, adminUpdateVideo, adminDeleteVideo } from "@/lib/actions.functions";
 
+/**
+ * Educational video library (`videos` table) — `getVideos` (admin catalogue,
+ * any row) and `getPublishedVideos` (public player, `is_published` only),
+ * plus create/update/delete wrappers over the gated `admin*` server
+ * functions. Reads use the anon client, so visible rows are whatever the
+ * table's RLS allows.
+ *
+ * Consumers: `hooks/queries/useContent.ts`, `routes/admin.videos.tsx`.
+ */
+
 export interface Video {
   id: string;
   title: string;

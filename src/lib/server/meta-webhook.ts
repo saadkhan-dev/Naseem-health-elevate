@@ -18,7 +18,13 @@ import { normalizeE164Phone } from "@/lib/notifications";
  * Scope note: this layer only *receives*. It deliberately does not send
  * WhatsApp messages, does not call the Graph API, does not create message
  * templates and does not touch patient notification preferences. Those are
- * separate follow-up steps.
+ * separate follow-up steps. In particular NO reply is ever sent to the
+ * patient's WhatsApp number: inbound messages/statuses are parsed and
+ * acknowledged with HTTP 200 only.
+ *
+ * Related files: `routes/webhooks/meta/whatsapp.get.ts` (verify handshake) and
+ * `routes/webhooks/meta/whatsapp.post.ts` (signature check + parse + log).
+ * Tested by `tests/meta-webhook.test.ts`.
  */
 
 /** Callback path Meta should call. Exported so the routes and docs stay in sync. */

@@ -65,6 +65,25 @@ import type {
 } from "@/lib/bookings";
 import type { PaymentMethod } from "@/lib/payment";
 
+/**
+ * Admin Panel data hooks - the largest query module: appointments (status,
+ * reschedule, single detail), availability (standard/custom/recurring + staff),
+ * store settings, delivery areas, services, products, video pricing/offers,
+ * payment methods, dashboard stats and chat usage (several lists poll).
+ *
+ * Consumers: `routes/admin.appointments.tsx`, `admin.availability.tsx`,
+ * `admin.index.tsx`, `admin.offers.tsx`, `admin.orders.tsx` (delivery charge),
+ * `admin.payments.tsx`, `admin.products.tsx`, `admin.reminders.tsx`,
+ * `admin.services.tsx`, `admin.settings.tsx` and
+ * `components/admin/ChatUsagePanel.tsx`. Realtime refresh comes from
+ * `useRealtimeSync.ts`, which invalidates the same ["admin", ...] prefixes.
+ *
+ * Data layer: `@/lib/admin-data` (staff server functions), `@/lib/bookings`,
+ * `@/lib/payment`. Availability writes also invalidate the PUBLIC booking keys
+ * ["customAvailability"], ["recurringAvailability"] and ["bookedSlots"]
+ * (declared in `useBookings.ts`) so an open booking tab sees the new slots.
+ */
+
 // --- Appointments ---
 
 export function useAppointments() {

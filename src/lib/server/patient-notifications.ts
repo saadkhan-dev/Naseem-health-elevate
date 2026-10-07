@@ -47,6 +47,18 @@ export async function resolvePatientName(
   return data?.full_name ?? null;
 }
 
+/**
+ * Insert an in-app notification for one patient (`patient_notifications`).
+ *
+ * Best-effort like the admin helper: it never throws (failures are swallowed
+ * silently — there is no log line, unlike `createAdminNotification`), so a
+ * broken notification can never fail the booking / chat / payment flow that
+ * triggered it. With a `dedupKey` the insert is skipped when the same
+ * (user_id, dedup_key) row already exists — checked first here, then
+ * enforced at the DB level by `patient_notifications_dedup_uidx`
+ * (`supabase/admin-notifications.sql`). `title` and `body` are hard-truncated
+ * to 200 / 1000 characters before the insert.
+ */
 export async function createPatientNotification(
   admin: SupabaseClient,
   input: {

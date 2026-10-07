@@ -1,3 +1,19 @@
+/**
+ * Service-role Supabase client factory + a lightweight staff-role check
+ * (server-only).
+ *
+ * This is the only module in the app that builds a client with
+ * `SUPABASE_SERVICE_ROLE_KEY`, which bypasses RLS entirely — it must never be
+ * imported from client components, hooks or routes. The key is read from
+ * server env only (`process.env` / `import.meta.env`, i.e. a Workers secret
+ * binding) and the client is cached as a module-level singleton.
+ *
+ * Because the client itself grants nothing, every caller must authorize the
+ * request: server functions run behind `adminMiddleware`
+ * (`src/lib/actions.functions.ts`), or use `isAdminOrDoctor()` when a public
+ * server function needs a staff gate for specific fields.
+ */
+
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -16,7 +32,7 @@ let adminClient: SupabaseClient | null = null;
  * Server-only Supabase client using the service-role key.
  *
  * Never import this from client components or event handlers — it exists for
- * TanStack Start server functions (see `src/lib/server/actions.functions.ts`).
+ * TanStack Start server functions (see `src/lib/actions.functions.ts`).
  *
  * The service-role key bypasses RLS, so every caller must be authorized inside
  * the server function (the `adminMiddleware` checks the JWT + profile role).

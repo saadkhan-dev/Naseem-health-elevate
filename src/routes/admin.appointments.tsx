@@ -1,3 +1,30 @@
+/**
+ * Admin appointment management — URL "/admin/appointments" (inside the
+ * src/routes/admin.tsx layout guard: admin/doctor role required).
+ *
+ * Data: useAppointments() (AppointmentWithDetails) plus the three availability
+ * hooks (regular weekly / custom date / recurring) which drive reschedule slot
+ * generation; mutations come from src/hooks/queries/useAdmin.ts and
+ * src/hooks/queries/useVideo.ts (createVideoSession).
+ *
+ * Finding rows: type filter (In Clinic / Video / All), status filter, date
+ * filter (all/today/upcoming/past/specific date), and a free-text search box
+ * (appointmentMatchesQuery) with a keyboard-navigable suggestion dropdown that
+ * highlights the matched tokens (Highlighted). Filters are auto-cleared when a
+ * notification deep-links a row (?focus=...&id=..., usePageFocus/useFocusHighlight).
+ *
+ * Row actions (renderActions): approve / reject / mark arrived / complete /
+ * no-show status changes (window.confirm guards reject and no-show), video
+ * payment verify / mark failed / refund / waive, approving or rejecting a
+ * patient-raised reschedule, an admin reschedule dialog (slots = availability
+ * minus already booked), starting a video session (duration + LiveKit warning,
+ * VC code shown to share), and a payment-proof dialog that opens the private
+ * receipt via a short-lived signed URL. Each action reports inline via
+ * flashRow().
+ *
+ * Related: src/lib/admin-data.ts, src/lib/bookings.ts, src/lib/appointments-search.ts,
+ * src/components/admin/QueryError.tsx, src/hooks/usePageFocus.ts.
+ */
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";

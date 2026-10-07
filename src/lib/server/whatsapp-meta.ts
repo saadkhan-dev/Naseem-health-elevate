@@ -31,6 +31,36 @@
  * `.env.example`), NOT the Twilio `whatsappContentVariables` arrays, which
  * carry extra variables such as the status URL and the video join link that no
  * approved Meta template declares.
+ *
+ * ## Adding (or re-approving) a template
+ *
+ *  1. Create the template in Meta WhatsApp Manager and wait for approval.
+ *  2. Add the `META_WA_TEMPLATE_*` name in: `NotificationEnv`
+ *     (src/lib/notifications.ts), `MetaWhatsAppEnv` + `getServerNotificationEnv()`
+ *     (this file's consumers in ./notifications.ts), `.env.example`, and the
+ *     `wrangler.jsonc` secret checklist.
+ *  3. Map it: internal id -> env var in `META_TEMPLATE_ENV`, its parameter count
+ *     in `META_TEMPLATE_ARITY`, and the ordered `{{1}}..{{n}}` values in
+ *     `metaTemplateParameters`.
+ *  4. Point the sending event at the id (`metaTemplate` / `options.metaTemplate`
+ *     in ./notifications.ts) and cover it in
+ *     tests/meta-whatsapp-outbound.test.ts (FULL_META fixture, params, arity).
+ *  5. `npx wrangler secret put <NAME>` with the exact approved name, then deploy.
+ *  6. Trigger a fresh event, check Worker logs for `template=... httpStatus=200`,
+ *     and confirm delivery in WhatsApp Manager / the phone.
+ * No source secret or template name is ever printed: logs carry `template=`,
+ * `httpStatus=` and a truncated provider error only (see `safeDetail`).
+ *
+ * ## Common Meta rejections (visible in the result `detail` / logs)
+ *  - 131009: parameter count differs from the approved template body — arity in
+ *    `META_TEMPLATE_ARITY` or the params array drifted from the template.
+ *  - 132001: template not found / name mismatch — the env value must be the
+ *    exact approved wire name; after re-approval the name can change, so only
+ *    the secret needs re-putting (no code change).
+ *  - 131047: re-engagement window expired — the patient has not messaged the
+ *    clinic number in 24h and only a utility/service template may be sent.
+ * When no template id applies at all the send is reported `not_configured`
+ * (never faked) and `[WhatsApp Meta] send skipped ...` is logged.
  */
 
 import {
@@ -146,23 +176,23 @@ export interface MetaTemplateExtras {
  * Currently configured production values (language `en`):
  *
  *   META_WA_TEMPLATE_APPOINTMENT_CONFIRMATION = appointment_confirmed
- *   META_WA_TEMPLATE_APPOINTMENT_BOOKED       = <approved "appointment_booked" name>
+ *   META_WA_TEMPLATE_APPOINTMENT_BOOKED       = appointment_booked
  *   META_WA_TEMPLATE_APPOINTMENT_RESCHEDULED  = appointment_schedule_changed
  *   META_WA_TEMPLATE_APPOINTMENT_CANCELLED    = appointment_cancelled_notice
  *   META_WA_TEMPLATE_APPOINTMENT_REMINDER     = appointment_reminder_notice_category_utility
  *   META_WA_TEMPLATE_VIDEO_CONSULTATION_READY = video_consultation_ready_notice
  *   META_WA_TEMPLATE_PAYMENT_RECEIVED         = payment_received_notice
  *   META_WA_TEMPLATE_APPOINTMENT_PAYMENT_PENDING = appointment_payment_pending_notice
- *   META_WA_TEMPLATE_APPOINTMENT_PAYMENT_VERIFIED = <approved "appointment_payment_verified" name>
+ *   META_WA_TEMPLATE_APPOINTMENT_PAYMENT_VERIFIED = appointment_payment_verified
  *   META_WA_TEMPLATE_APPOINTMENT_REFUND       = refund_processed_assalamu_alaikum_1_…  (long
  *      Meta-generated name; copy it verbatim from WhatsApp Manager — see the note below)
  *   META_WA_TEMPLATE_ORDER_CONFIRMATION       = order_confirmed_notice
- *   META_WA_TEMPLATE_ORDER_PLACED             = <approved "order_placed" name>
+ *   META_WA_TEMPLATE_ORDER_PLACED             = order_placed
  *   META_WA_TEMPLATE_ORDER_STATUS_UPDATE      = order_status_update_notice
- *   META_WA_TEMPLATE_ORDER_CONFIRMED          = <approved "order_confirmed" name>
- *   META_WA_TEMPLATE_ORDER_CANCELLED          = <approved "order_cancelled" name>
+ *   META_WA_TEMPLATE_ORDER_CONFIRMED          = order_confirmed
+ *   META_WA_TEMPLATE_ORDER_CANCELLED          = order_cancelled
  *   META_WA_TEMPLATE_ORDER_PAYMENT_CONFIRMED  = order_payment_confirmed
- *   META_WA_TEMPLATE_ORDER_PAYMENT_VERIFIED   = <approved "order_payment_verified" name>
+ *   META_WA_TEMPLATE_ORDER_PAYMENT_VERIFIED   = order_payment_verified
  *   META_WA_TEMPLATE_ORDER_PAYMENT_PENDING    = order_payment_pending_notice
  *   META_WA_TEMPLATE_ORDER_REFUND             = order_refund_notice
  *

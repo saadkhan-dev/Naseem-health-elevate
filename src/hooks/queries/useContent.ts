@@ -1,3 +1,19 @@
+/**
+ * Catalogue & CMS hooks: public reads (published products/videos, video
+ * offers, conditions, reviews) next to their admin CRUD counterparts.
+ *
+ * Consumers - public: `routes/shop.tsx`, `search.tsx`, `conditions.tsx`,
+ * `booking.tsx` (video offers), `cart.tsx`, `checkout.tsx` and
+ * `components/site/VideoGallery.tsx`, `DiseasesSection.tsx`,
+ * `ReviewsSection.tsx`, `ConsultationProducts.tsx`,
+ * `components/landing/FeaturedVideoSection.tsx`;
+ * admin: `routes/admin.videos.tsx`, `admin.conditions.tsx`, `admin.reviews.tsx`.
+ *
+ * Data layer: `@/lib/admin-data` (products), `@/lib/video-content`,
+ * `@/lib/site-content`, `@/lib/video-offers-public`. Admin CRUD invalidates
+ * only the ["admin", ...] keys: the PUBLIC caches are refreshed by the
+ * content realtime bus in `useRealtimeSync.ts` (same key prefixes).
+ */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getPublicVideoOffers } from "@/lib/video-offers-public";
 import type { VideoOffer } from "@/lib/video-offer-types";

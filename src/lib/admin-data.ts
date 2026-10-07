@@ -47,6 +47,24 @@ import { DEFAULT_STORE_SETTINGS, normalizeStoreSettings, type StoreSettings } fr
 import type { PaymentMethod, PaymentStatus } from "./payment";
 import { AnalyticsEvents, trackAnalyticsEvent } from "@/lib/analytics";
 
+/**
+ * Admin dashboard data layer — appointments, availability, services, products,
+ * orders, payments, offers and delivery configuration.
+ *
+ * Two access paths are mixed deliberately:
+ *  - most direct reads use `staffSupabase` (the staff-authenticated client),
+ *    so Postgres RLS via `is_admin()` decides what is visible; storefront
+ *    reads (products, delivery areas, public store settings) use the public
+ *    `supabase` client instead;
+ *  - writes (and anything needing cross-table work) delegate to the `admin*`
+ *    server functions in `src/lib/actions.functions.ts`, gated by
+ *    `adminMiddleware` — authorization always happens server-side, never in
+ *    the UI. Wrappers pass plain data only.
+ *
+ * Consumed by `routes/admin.*.tsx` and the admin data hooks
+ * (`useAdmin.ts`, `useContent.ts`, `useShop.ts`). No secrets here.
+ */
+
 export interface PlaceOrderInput {
   items: Array<{ productId: string; quantity: number }>;
   name: string;
@@ -266,6 +284,12 @@ function compareAppointments(a: AppointmentWithDetails, b: AppointmentWithDetail
   return (b.created_at ?? "").localeCompare(a.created_at ?? "");
 }
 
+/**
+ * Every appointment joined with patient / service / offer / video-session
+ * data and flattened to `AppointmentWithDetails`. Ordering: upcoming dates
+ * first (chronological), then past dates (reverse chronological), with the
+ * newest request winning ties on the same date+time.
+ */
 export async function getAllAppointments(): Promise<AppointmentWithDetails[]> {
   const { data } = await staffSupabase
     .from("appointments")
@@ -320,6 +344,11 @@ export async function getAppointmentById(id: string): Promise<AppointmentWithDet
   return data ? mapAppointment(data) : null;
 }
 
+/**
+ * Change an appointment's status through the `adminUpdateAppointmentStatus`
+ * server function — allowed transitions, notifications and in-app events are
+ * all handled there.
+ */
 export async function updateAppointmentStatus(
   id: string,
   status: "pending" | "confirmed" | "rejected" | "completed" | "cancelled" | "arrived" | "no_show",
@@ -513,6 +542,12 @@ export async function deleteDeliveryArea(id: string) {
 
 // --- Orders ---
 
+/**
+ * Place a product order (used by the storefront checkout) through the
+ * `adminPlaceOrder` server function — stock/price validation and order
+ * notifications happen there. Fires the `order_placed` analytics event only
+ * when the order was actually created.
+ */
 export async function placeOrder(data: PlaceOrderInput): Promise<{
   error: string | null;
   orderId: string | null;
@@ -604,11 +639,13 @@ export async function getProductImages(productId: string): Promise<ProductImage[
   return (data ?? []) as ProductImage[];
 }
 
+/** Full product list (admin catalogue view), including out-of-stock rows. */
 export async function getProducts(): Promise<Product[]> {
   const { data } = await staffSupabase.from("products").select("*").order("name");
   return (data ?? []) as Product[];
 }
 
+/** Storefront catalogue: only in-stock products (there is no separate publish flag). */
 export async function getPublishedProducts(): Promise<Product[]> {
   const { data } = await staffSupabase
     .from("products")
@@ -701,6 +738,14 @@ export async function deleteProduct(id: string) {
 
 // --- Video Consultation payments ---
 
+/**
+ * Admin sets the video-consultation payment state (verify / fail / refund /
+ * waive). Transition rules and notifications live in
+ * `src/lib/server/video-payments.ts`. None of these values touches
+ * `appointments.status`: approving a video booking stays a separate admin
+ * action, allowed only once the payment is `payment_verified` or `waived`
+ * (see the `adminUpdateAppointmentStatus` handler).
+ */
 export async function setVideoPaymentStatus(
   appointmentId: string,
   status: "payment_verified" | "payment_failed" | "refunded" | "waived",
@@ -819,6 +864,12 @@ export interface DashboardStats {
   totalPatients: number;
 }
 
+/**
+ * Four headline dashboard counters, fetched in parallel with `head: true`
+ * count-only queries (no rows transferred). `todayAppointments` compares
+ * against today's UTC calendar date (from `toISOString()`), which can differ
+ * from the clinic-local date (UTC+5) in the early hours of the morning.
+ */
 export async function getDashboardStats(): Promise<DashboardStats> {
   const today = new Date().toISOString().split("T")[0];
 

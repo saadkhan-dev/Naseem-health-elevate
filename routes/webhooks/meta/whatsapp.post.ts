@@ -1,3 +1,15 @@
+/**
+ * Nitro server route — POST /webhooks/meta/whatsapp (receive-only endpoint).
+ *
+ * Served because nitro.config.ts sets `scanDirs: ["./"]`, which picks up this
+ * top-level routes/ folder next to src/. This is where Meta's WhatsApp Cloud
+ * API delivers inbound messages and delivery statuses: the raw body's
+ * X-Hub-Signature-256 HMAC is checked against META_WA_APP_SECRET (fail closed
+ * when the secret is missing), payloads are parsed defensively, repeat event
+ * ids are dropped, and 200 is returned so Meta stops retrying. Verification
+ * (the GET handshake) is ./whatsapp.get.ts; signature/parsing helpers live in
+ * src/lib/server/meta-webhook.ts. Sending WhatsApp messages is NOT done here.
+ */
 import { defineHandler, getRequestHeader, readRawBody, setResponseStatus } from "nitro/h3";
 import {
   META_SIGNATURE_HEADER,

@@ -11,6 +11,23 @@ import { toClinicDate, todayInClinic } from "@/lib/clinic";
 import { slotOverlapsAny, type TimeInterval } from "@/lib/slot-logic";
 import type { NotificationResult } from "@/lib/notifications";
 
+/**
+ * Public booking data layer — services, availability and bookable time slots.
+ *
+ * Client-safe reads through the anon-key `supabase` client (RLS applies) plus
+ * thin wrappers around the booking server functions in
+ * `src/lib/actions.functions.ts` (`createBooking`, status lookup, recovery).
+ * Slot generation math lives here; the server-side checks live in
+ * `src/lib/server/slot-validation.ts` + `createBooking` in
+ * `src/lib/actions.functions.ts` and are backed by the DB exclusion
+ * constraint in `supabase/booking-overlap-guard.sql` (all layers must be
+ * preserved).
+ *
+ * Consumed by `routes/booking.tsx`, `components/site/BookingPanel.tsx` and the
+ * appointment/order status pages. No secrets; display only — booking creation
+ * still needs a live database connection through the server functions.
+ */
+
 export interface Service {
   id: string;
   name: string;
@@ -96,6 +113,11 @@ export interface Appointment {
   created_at: string;
 }
 
+/**
+ * Active services for the booking dropdown (admin-managed in
+ * `/admin/services`). Falls back to `FALLBACK_SERVICES` ONLY when the
+ * database is unreachable, so the booking form is never broken.
+ */
 export async function getServices(): Promise<Service[]> {
   try {
     const { data, error } = await supabase
@@ -116,6 +138,7 @@ export async function getServices(): Promise<Service[]> {
   }
 }
 
+/** Weekly availability windows (every configured weekday), available rows only. */
 export async function getAvailability(): Promise<AvailabilitySlot[]> {
   const { data } = await supabase
     .from("availability")
@@ -181,6 +204,19 @@ export async function getBookedSlots(date: string): Promise<BookedSlotInterval[]
   return intervals;
 }
 
+/**
+ * Build the bookable "HH:mm" list for one date.
+ *
+ * Merges the regular weekly windows with the recurring weekly extras and the
+ * one-time custom windows for that date (extras ADD to the schedule, and the
+ * `seen` set deduplicates overlapping windows), then steps each window by the
+ * service's own `durationMinutes`. Slots are dropped when they are already
+ * past on `todayStr` (relative to `nowTime`), match a booked start time, or
+ * overlap a booked interval (duration-aware — see `slotOverlapsAny`).
+ *
+ * Returns `[]` for flexible services (`durationMinutes` null or <= 0, e.g.
+ * Home Visit) because those have no fixed slots. Output is sorted ascending.
+ */
 export function generateTimeSlots(
   availability: AvailabilitySlot[],
   date: Date,
@@ -256,6 +292,7 @@ export function generateTimeSlots(
   return times;
 }
 
+/** Format "HH:mm" as a 12-hour clock string; "—" when missing/unparseable. */
 export function formatTimeDisplay(time: string | null | undefined): string {
   if (!time) {
     return "—";
@@ -272,6 +309,13 @@ export function formatTimeDisplay(time: string | null | undefined): string {
 
   return `${hour}:${m.toString().padStart(2, "0")} ${ampm}`;
 }
+/**
+ * Create a booking via the `createBooking` server function (validation +
+ * slot-overlap checks + notifications happen there). On success returns the
+ * patient-facing appointment number, notification results and the payment /
+ * offer state the booking page needs to show next (video consultations are
+ * prepaid, so `amount` / `paymentStatus` drive the payment step).
+ */
 export async function createAppointment(
   name: string,
   phone: string,
@@ -324,6 +368,11 @@ export interface AppointmentStatus {
   } | null;
 }
 
+/**
+ * Status-page lookup for ONE appointment: Appointment ID (or legacy UUID) AND
+ * the booking phone/email, verified server-side so other patients' data
+ * cannot be read by guessing IDs.
+ */
 export async function checkAppointment(
   appointmentId: string,
   phone: string,
@@ -345,6 +394,10 @@ export interface RecoveredAppointment {
   serviceName: string | null;
 }
 
+/**
+ * "Find My Appointment" recovery (no account needed): matches name AND at
+ * least one contact method server-side and returns every appointment found.
+ */
 export async function recoverAppointments(
   name: string,
   phone: string,
@@ -379,6 +432,10 @@ export interface OrderStatus {
   history: OrderStatusHistoryEntry[];
 }
 
+/**
+ * Status-page lookup for one order: Order ID + phone/email, verified
+ * server-side (same ownership proof as the appointment lookup).
+ */
 export async function checkOrder(
   orderNo: string,
   phone: string,
@@ -397,6 +454,10 @@ export interface RecoveredOrder {
   createdAt: string;
 }
 
+/**
+ * Guest order recovery: matches name AND a contact method server-side and
+ * returns the orders placed with those details.
+ */
 export async function recoverOrders(
   name: string,
   phone: string,

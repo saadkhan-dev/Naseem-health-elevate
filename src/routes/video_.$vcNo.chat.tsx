@@ -1,3 +1,20 @@
+/**
+ * Full-page patient consultation chat — URL "/video/$vcNo/chat" (noindex).
+ *
+ * Auth: the session is server-verified by the VC code (useVideoJoin ->
+ * getVideoJoinByVcNo), and the viewer must be signed in — otherwise the page
+ * redirects to /patient?redirect=/video/$vcNo/chat and the soft gate returns
+ * them here after sign-in.
+ *
+ * The leading underscore in the filename is a TanStack Router layout trick: it
+ * makes this route a SIBLING of /video/$vcNo instead of a child, so it renders
+ * directly even though the video page has no <Outlet/> (details in the JSDoc on
+ * the Route below).
+ *
+ * Related: src/hooks/queries/useVideo.ts, src/hooks/useConsultation.ts
+ * (useConsultationEnsure / useConsultationDetail),
+ * src/components/consultation/ConsultationChat.tsx, src/routes/video.$vcNo.tsx.
+ */
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ArrowLeft, Loader2, ShieldAlert, Video } from "lucide-react";

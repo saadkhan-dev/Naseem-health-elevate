@@ -1,3 +1,31 @@
+/**
+ * Admin order management — URL "/admin/orders" (inside the src/routes/admin.tsx
+ * layout guard: admin/doctor role required).
+ *
+ * Three sections, top to bottom:
+ *  1. Delivery charges — read-only summary of the store settings (the values
+ *     themselves are edited on /admin/settings); only a single order's own
+ *     delivery charge can be tweaked here, and only while its payment is
+ *     pending/submitted/failed (canEditDelivery).
+ *  2. Patient requests — queries, cancellations, returns, complaints and
+ *     replacements raised from the patient portal: reply textarea (admin_notes),
+ *     status select (new / in_progress / resolved / closed) and a one-click
+ *     Resolve, via useAdminOrderRequests / useUpdateOrderRequest.
+ *  3. All orders — search (name, phone, order no) + status/payment/date filters,
+ *     then rows with an order-status select, editable delivery charge,
+ *     orderSubtotal (falls back to total − delivery for legacy rows) and the
+ *     OrderPaymentBlock: verify / mark failed while payment_submitted, refund
+ *     only once payment_verified, waive when a reference exists but payment is
+ *     still pending. Receipts open from private storage through a 5-minute
+ *     signed URL (staffSupabase.storage).
+ *
+ * Notifications on status change happen server-side (not in this file), and
+ * ?focus=order&id=<uuid> deep-links + highlights a row (usePageFocus).
+ *
+ * Related: src/hooks/queries/useAdminExtra.ts, src/hooks/queries/useShop.ts,
+ * src/hooks/queries/useAdmin.ts (useUpdateOrderDeliveryCharge),
+ * src/lib/admin-extra.ts, src/lib/delivery.ts.
+ */
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format } from "date-fns";
@@ -535,7 +563,8 @@ function AdminOrders() {
                       Save
                     </Button>
                     <span className="text-[11px] text-muted-foreground">
-                      Recalculates the grand total. Available while payment is pending or awaiting verification.
+                      Recalculates the grand total. Available while payment is pending or awaiting
+                      verification.
                     </span>
                   </div>
                 )}

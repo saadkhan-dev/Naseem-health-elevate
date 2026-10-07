@@ -27,6 +27,21 @@ import type { Faq, DoctorProfile } from "@/lib/site-extra";
 import type { AnalyticsStats, LiveAnalytics } from "@/lib/server/analytics";
 import type { NotificationResult } from "@/lib/notifications";
 
+/**
+ * Secondary admin data layer — the `admin*` server functions behind the
+ * support inbox, FAQs, doctor profile, patient documents/tests, order
+ * management, appointment reminders and analytics, plus the row types the
+ * admin screens render.
+ *
+ * Pattern: each wrapper forwards plain data to exactly one gated server
+ * function (`adminMiddleware` auth + Zod validation run server-side, never
+ * here) and only adds `?? []` / `?? null` defaults so the UI always gets an
+ * array or object to render. None of this file talks to the database
+ * directly.
+ *
+ * Consumers: `hooks/queries/useAdminExtra.ts` and `routes/admin.orders.tsx`.
+ */
+
 export type { Faq, DoctorProfile, AnalyticsStats };
 
 export interface SupportMessage {
@@ -251,6 +266,12 @@ export async function getOrdersAdmin(): Promise<AdminOrder[]> {
   return (result.orders ?? []) as AdminOrder[];
 }
 
+/**
+ * Move an order through `pending → confirmed → shipped → delivered`
+ * (or cancel it) via `adminUpdateOrderStatus`; the optional `note` is stored
+ * on the order and the customer is notified from there, not from this
+ * wrapper.
+ */
 export async function updateOrderStatusAdmin(
   id: string,
   status: "pending" | "confirmed" | "shipped" | "delivered" | "cancelled",
@@ -292,6 +313,12 @@ export async function cancelReminderAdmin(id: string): Promise<{ error: string |
   return adminCancelReminder({ data: { id } });
 }
 
+/**
+ * Run the reminder sweep on demand from the admin UI — the same
+ * claim-and-send pass the cron task performs every minute
+ * (`tasks/reminders/due.ts`). Returns how many due rows were processed,
+ * sent and failed; failures never throw, they only update `error`.
+ */
 export async function sendDueRemindersAdmin(): Promise<{
   processed: number;
   sent: number;

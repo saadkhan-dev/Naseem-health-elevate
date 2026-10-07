@@ -9,6 +9,22 @@ import {
   adminDeleteReview,
 } from "@/lib/actions.functions";
 
+/**
+ * Conditions ("Diseases & Symptoms") and patient reviews — public site
+ * content plus the admin moderation wrappers.
+ *
+ * Public reads (`getConditions`, `getReviews`) query with the anon client
+ * and, ONLY when the database is unreachable, fall back to the production
+ * snapshot in `fallback-content.ts`; a reachable-but-empty result stays
+ * empty so deactivations actually take effect. Review moderation reads go
+ * through `staffSupabase` (see the comment above `getAllReviews`), and every
+ * write delegates to a gated `admin*` server function.
+ *
+ * Consumers: `components/site/DiseasesSection.tsx`,
+ * `components/site/WebsiteReviewsBlock.tsx`, `routes/admin.conditions.tsx`,
+ * `routes/admin.reviews.tsx`, `routes/conditions.tsx`.
+ */
+
 export type ConditionCategory = "homeopathic" | "physiotherapy";
 
 export interface Condition {

@@ -1,3 +1,27 @@
+/**
+ * Patient portal layout + SOFT auth gate — URL "/patient" (and the parent of
+ * every /patient/* child: dashboard, consultations, documents, orders, support,
+ * profile).
+ *
+ * Soft gate (unlike admin.tsx, which redirects): when there is no session the
+ * layout renders a public "Patient Portal" sign-in card with a Sign in /
+ * Register button that opens the AuthModal in place — the URL never changes and
+ * nothing is bounced. While auth resolves it shows a spinner, and once a
+ * session exists it renders the sidebar + <Outlet/> shell (noindex meta).
+ *
+ * ?redirect=<internal path> is validated as a same-site relative path only
+ * (never "//host" or an off-site URL) and, after sign-in, is followed once with
+ * `replace: true` so browser Back skips the ?redirect entry — this is how
+ * "Chat with Doctor" returns the patient to e.g. /video/VC-XXXXXX/chat.
+ *
+ * The sidebar mirrors navItems with an unread badge on /patient/consultations
+ * (usePatientConsultationUnread + useConsultationRealtime), and sign-out also
+ * uses `replace` so Back cannot re-open the stale authed page.
+ *
+ * Related: src/hooks/useAuth.tsx, src/lib/auth.ts (signOut),
+ * src/components/auth/AuthModal.tsx, src/hooks/useConsultation.ts,
+ * src/components/site/Nav.tsx, src/components/site/SiteFooter.tsx.
+ */
 import { useEffect, useState } from "react";
 import {
   Outlet,

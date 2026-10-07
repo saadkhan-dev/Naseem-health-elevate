@@ -1,4 +1,31 @@
-﻿import * as React from "react";
+﻿/**
+ * Appointment & order status lookup — URL "/appointment-status" (public; no
+ * auth required). Search params: ?tab=appointment|order picks the section,
+ * ?apt=APT-XXXXXX prefills (and, when the signed-in patient owns it, selects)
+ * that appointment.
+ *
+ * One page, two tabs:
+ *  - Appointment Status: signed-in patients get their list auto-loaded
+ *    (useMyAppointments, chips + selected card, video join box for confirmed
+ *    video bookings, status hint); everyone can switch to the manual lookup,
+ *    which has two modes — "id" (Appointment ID + phone or email, verified by
+ *    useCheckAppointmentStatus) and "recover" ("Find My Appointment Id" by name
+ *    + phone/email via useRecoverAppointment; a recovered card's "Check Status"
+ *    carries the verified contact straight into the ID lookup).
+ *  - Order Status: the same split — useCheckOrderStatus / useRecoverOrder for
+ *    guests, useMyOrders for signed-in patients. OrderStatusView shows status
+ *    + payment badges, line items, an expandable timeline and the payment
+ *    pending/submitted notices.
+ *
+ * Guest lookups persist their fields with useFormDraft, results scroll into
+ * view (useScrollToSuccess), IDs are copy-to-clipboard, and
+ * currentOrFirst picks the soonest upcoming appointment as the default.
+ *
+ * Related: src/hooks/queries/useBookings.ts, src/hooks/queries/usePatient.ts,
+ * src/lib/bookings.ts, src/lib/patient-data.ts, src/lib/notifications.ts
+ * (APPOINTMENT_STATUS_LABELS), src/lib/clinic.ts, src/components/site/Nav.tsx.
+ */
+import * as React from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { format } from "date-fns";

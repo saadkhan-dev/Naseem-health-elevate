@@ -1,3 +1,20 @@
+/**
+ * Notification deep-link focus: given `?focus=<entity>&id=<uuid>` on the URL,
+ * scroll the matching row into view, flash-highlight it, then strip the params.
+ *
+ * Consumers — bell notifications that must land on the exact record:
+ * `routes/admin.index.tsx`, `admin.appointments.tsx`, `admin.orders.tsx`,
+ * `admin.support.tsx`, `admin.consultations.tsx`, `patient.index.tsx`,
+ * `patient.orders.tsx`, `patient.support.tsx`, `patient.consultations.tsx`.
+ *
+ * Key deps: `parseFocusTarget` from `@/lib/admin-focus` (pure param parser,
+ * shared with the server that builds the link) and the TanStack router
+ * (`useLocation` / `useRouter`), because the param strip has to be a real
+ * navigation for `useLocation()` consumers to see it.
+ *
+ * Client-only behaviour: nothing here runs during SSR, and every timer is
+ * held in refs so it outlives the re-render caused by stripping the URL.
+ */
 import { useEffect, useRef } from "react";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { parseFocusTarget, type PageFocus } from "@/lib/admin-focus";

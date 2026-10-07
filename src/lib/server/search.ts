@@ -25,6 +25,14 @@ function itemsOf<T>(rows: T[], take = LIMIT): T[] {
   return (rows ?? []).slice(0, take);
 }
 
+/**
+ * Case-insensitive substring search over in-stock product names and
+ * descriptions (`%q%` on either column via one `or` filter).
+ *
+ * An empty or whitespace-only query short-circuits to `[]`; each group is
+ * capped at `LIMIT` (5) results, and the "Products" group is omitted
+ * entirely when nothing matches — callers only ever get non-empty groups.
+ */
 export async function searchSite(admin: SupabaseClient, query: string): Promise<SearchGroup[]> {
   const q = (query ?? "").trim();
   if (!q) return [];

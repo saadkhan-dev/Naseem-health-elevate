@@ -17,6 +17,11 @@ import {
  * app, admin: admin layout), so opening/closing the bell dropdown/Sheet or
  * navigating never creates duplicate listeners.
  *
+ * Consumers: `components/notifications/PatientNotificationsRealtime.tsx`
+ * (public client, mounted in `routes/__root.tsx`) and
+ * `components/notifications/AdminNotificationsRealtime.tsx` (staff client,
+ * mounted in `routes/admin.tsx`).
+ *
  * RLS does the authorization: the client's JWT only receives events for rows
  * its SELECT policy allows. The patient filter (`user_id`) is defensive belt
  * -and-braces on top of that and also reduces traffic. Nothing here is logged —
@@ -51,6 +56,14 @@ interface RealtimeSubscriptionConfig {
   queryKey: readonly unknown[];
 }
 
+/**
+ * Shared subscription builder: one channel per table, INSERT/UPDATE/DELETE all
+ * routed through `applyRealtimeChange` (cache patch + invalidate).
+ *
+ * Does nothing while `userId` is null; the channel is removed in the effect
+ * cleanup. `config.filter` is applied to every listener (patients only — the
+ * admin side relies on its RLS policy instead).
+ */
 function useNotificationRealtime(
   client: SupabaseClient,
   userId: string | null | undefined,

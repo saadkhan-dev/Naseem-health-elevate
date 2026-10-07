@@ -5,9 +5,10 @@ import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
  *
  * This replaces the old Google Meet layer (src/lib/server/google-meet.ts is no
  * longer part of the consultation flow). It is ONLY ever imported by server
- * code — server functions in actions.functions.ts, the DB-backed sessions
- * module and the e2e tests. The API secret never reaches the browser; clients
- * receive a short-lived signed JWT scoped to exactly one room.
+ * code — `./video-sessions` and `./livekit-usage` (which back the server
+ * functions in `src/lib/actions.functions.ts`) — plus the tests. The API
+ * secret never reaches the browser; clients receive a short-lived signed JWT
+ * scoped to exactly one room.
  *
  * Environment variables (Cloudflare Workers secret bindings, see README):
  *   LIVEKIT_URL         e.g. wss://your-project.livekit.cloud
