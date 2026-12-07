@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { Loader2, HelpCircle, ChevronDown } from "lucide-react";
 import { Nav } from "@/components/site/Nav";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -6,17 +7,20 @@ import { useFaqs } from "@/hooks/queries/useSiteExtra";
 import { QueryError } from "@/components/admin/QueryError";
 
 export const Route = createFileRoute("/faq")({
-  head: () => ({
-    meta: [
-      { title: "Frequently Asked Questions | Rahat Homeo Physio Clinic Karachi" },
-      {
-        name: "description",
-        content:
-          "Answers to common questions about appointments, video consultations, payments and services at Rahat Homeo Physio Clinic in Karachi.",
-      },
-    ],
-    links: [{ rel: "canonical", href: "https://rahathomeophysioclinic.com/faq" }],
-  }),
+  head: () => {
+    const canonical = getPublicSiteUrl("/faq");
+    return {
+      meta: [
+        { title: "Frequently Asked Questions | Rahat Homeo Physio Clinic Karachi" },
+        {
+          name: "description",
+          content:
+            "Answers to common questions about appointments, video consultations, payments and services at Rahat Homeo Physio Clinic in Karachi.",
+        },
+      ],
+      links: canonical ? [{ rel: "canonical", href: canonical }] : [],
+    };
+  },
   component: FaqPage,
 });
 

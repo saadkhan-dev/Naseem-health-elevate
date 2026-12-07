@@ -47,6 +47,8 @@ export interface VideoCreateResult {
   created: boolean;
   /** Whether LiveKit is configured on the server (a warning, never a blocker). */
   livekitConfigured: boolean;
+  /** HMAC `?k=` for the patient join link (null when signing is unconfigured). */
+  joinKey: string | null;
   notifications: NotificationResult[];
 }
 
@@ -88,8 +90,8 @@ export interface VideoJoinSession {
 }
 
 export interface VideoJoinAppointment {
-  /** The appointment's internal id — used to open the same consultation chat. */
-  appointmentId: string;
+  /** Internal appointment id — only returned to the owner or staff (chat). */
+  appointmentId: string | null;
   status: string;
   serviceName: string | null;
   date: string;
@@ -101,15 +103,26 @@ export interface VideoJoinResult {
   error: string | null;
   session: VideoJoinSession | null;
   appointment: VideoJoinAppointment | null;
+  /** Signed key to echo back to `getVideoJoinToken`. */
+  joinKey: string | null;
   /** Internal session id — returned ONLY to a doctor/admin caller (needed to update the call status). */
   sessionId: string | null;
   /** Whether LiveKit is configured on the server (helps surface a precise message). */
   livekitConfigured: boolean;
 }
 
-/** Public join lookup by the patient-facing VC code. Never needs the internal UUID. */
-export async function getVideoJoinByVcNo(vcNo: string): Promise<VideoJoinResult> {
-  return getVideoJoinByVcNoServer({ data: { vcNo } });
+/**
+ * Public join lookup by the patient-facing VC code. The optional `joinKey` is
+ * the HMAC from the secure notification link; a signed-in owner or staff caller
+ * is authorized without it.
+ */
+export async function getVideoJoinByVcNo(
+  vcNo: string,
+  joinKey?: string | null,
+): Promise<VideoJoinResult> {
+  return getVideoJoinByVcNoServer({
+    data: { vcNo, joinKey: joinKey ?? undefined },
+  }) as Promise<VideoJoinResult>;
 }
 
 export interface VideoJoinTokenResult {
@@ -124,8 +137,13 @@ export interface VideoJoinTokenResult {
  * Mint the server-signed LiveKit JWT for this participant. The API secret stays
  * on the server — the browser only ever receives this short-lived token.
  */
-export async function getVideoJoinToken(vcNo: string): Promise<VideoJoinTokenResult> {
-  return getVideoJoinTokenServer({ data: { vcNo } });
+export async function getVideoJoinToken(
+  vcNo: string,
+  joinKey?: string | null,
+): Promise<VideoJoinTokenResult> {
+  return getVideoJoinTokenServer({
+    data: { vcNo, joinKey: joinKey ?? undefined },
+  }) as Promise<VideoJoinTokenResult>;
 }
 
 /** Best-effort join/leave event for the admin usage estimate. */

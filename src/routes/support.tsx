@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, MessageSquare, CheckCircle2, Save, X } from "lucide-react";
 import { Nav } from "@/components/site/Nav";
@@ -11,17 +12,20 @@ import { useFormDraft } from "@/hooks/useFormDraft";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 
 export const Route = createFileRoute("/support")({
-  head: () => ({
-    meta: [
-      { title: "Contact & Support | Rahat Homeo Physio Clinic Karachi" },
-      {
-        name: "description",
-        content:
-          "Get in touch with Rahat Homeo Physio Clinic in Karachi for appointments, orders, video consultations or any questions.",
-      },
-    ],
-    links: [{ rel: "canonical", href: "https://rahathomeophysioclinic.com/support" }],
-  }),
+  head: () => {
+    const canonical = getPublicSiteUrl("/support");
+    return {
+      meta: [
+        { title: "Contact & Support | Rahat Homeo Physio Clinic Karachi" },
+        {
+          name: "description",
+          content:
+            "Get in touch with Rahat Homeo Physio Clinic in Karachi for appointments, orders, video consultations or any questions.",
+        },
+      ],
+      links: canonical ? [{ rel: "canonical", href: canonical }] : [],
+    };
+  },
   component: SupportPage,
 });
 

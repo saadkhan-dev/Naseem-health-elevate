@@ -225,17 +225,28 @@ function TestRecommendationsPanel() {
   );
 }
 
-/** Extract a VC-XXXXXX code from a full meeting link, path, or bare code. */
+/** Extract a VC-XXXXXXXXXX code from a full meeting link, path, or bare code. */
 function extractVcCode(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
-  // Bare code: VC-4K7M92
-  const bare = trimmed.match(/^VC-[A-Z0-9]{6}$/i);
+  // Bare code: VC-4K7M92 or VC-7Q4M2K9XZP
+  const bare = trimmed.match(/^VC-[A-Z0-9]{6,12}$/i);
   if (bare) return bare[0].toUpperCase();
-  // URL or path: https://site/video/VC-4K7M92 or /video/VC-4K7M92
-  const inPath = trimmed.match(/\/video\/(VC-[A-Z0-9]{6})/i);
+  // URL or path: https://site/video/VC-7Q4M2K9XZP or /video/VC-7Q4M2K9XZP
+  const inPath = trimmed.match(/\/video\/(VC-[A-Z0-9]{6,12})/i);
   if (inPath) return inPath[1].toUpperCase();
   return null;
+}
+
+/** Extract the signed `?k=` from a join link, when present. */
+function extractJoinKey(input: string): string | undefined {
+  const match = input.match(/[?&]k=([^&#\s]+)/);
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
+function joinLinkFor(vcNo: string, joinKey?: string | null): string {
+  const base = `${window.location.origin}/video/${vcNo}`;
+  return joinKey ? `${base}?k=${encodeURIComponent(joinKey)}` : base;
 }
 
 function RescheduleDialog({
@@ -386,7 +397,7 @@ function JoinVideoDialog({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const prefillLink = appointment.vcNo ? `${window.location.origin}/video/${appointment.vcNo}` : "";
+  const prefillLink = appointment.vcNo ? joinLinkFor(appointment.vcNo, appointment.joinKey) : "";
   const [link, setLink] = useState(prefillLink);
   const [error, setError] = useState("");
 
@@ -395,13 +406,14 @@ function JoinVideoDialog({
     const vcNo = extractVcCode(link);
     if (!vcNo) {
       setError(
-        "That link doesn't look right. Paste the full meeting link (e.g. https://your-site/video/VC-4K7M92) or the VC-XXXXXX code.",
+        "That link doesn't look right. Paste the full meeting link (e.g. https://your-site/video/VC-7Q4M2K9XZP) or the VC code.",
       );
       return;
     }
     navigate({
       to: "/video/$vcNo",
       params: { vcNo },
+      search: extractJoinKey(link) ? { k: extractJoinKey(link) } : {},
     });
   }
 
@@ -766,7 +778,7 @@ function PatientDashboard() {
       const id =
         conversationId ?? (await ensureConsultationConversation(a.id, "public")).conversationId;
       // Open the video page in a new tab (it contains the LiveKit room)…
-      window.open(`/video/${vcNo}`, "_blank", "noopener,noreferrer");
+      window.open(joinLinkFor(vcNo, a.joinKey), "_blank", "noopener,noreferrer");
       // …and bring the SAME appointment's chat into the current tab.
       navigate({
         to: "/patient/consultations/$id",
@@ -956,12 +968,12 @@ function PatientDashboard() {
                       <Link2 className="h-3.5 w-3.5 shrink-0 text-primary" />
                       <span className="text-xs text-muted-foreground">Meeting link:</span>
                       <code className="min-w-0 max-w-full truncate rounded bg-background px-2 py-0.5 font-mono text-xs text-foreground sm:max-w-[14rem]">
-                        {window.location.origin}/video/{a.vcNo}
+                        {joinLinkFor(a.vcNo, a.joinKey)}
                       </code>
                       <button
                         type="button"
                         onClick={() =>
-                          navigator.clipboard.writeText(`${window.location.origin}/video/${a.vcNo}`)
+                          navigator.clipboard.writeText(joinLinkFor(a.vcNo!, a.joinKey))
                         }
                         className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-primary transition hover:bg-primary/10"
                       >

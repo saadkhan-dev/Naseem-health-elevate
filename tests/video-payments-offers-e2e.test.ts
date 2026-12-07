@@ -589,6 +589,8 @@ describe("submitVideoPaymentForAppointment (patient submits proof)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone,
+      email,
     });
     expect(result.error).toBeNull();
 
@@ -615,12 +617,16 @@ describe("submitVideoPaymentForAppointment (patient submits proof)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
     const second = await submitVideoPaymentForAppointment(admin, {
       appointmentId: created.id,
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
     expect(second.error).toMatch(/already been submitted/i);
   });
@@ -636,6 +642,8 @@ describe("submitVideoPaymentForAppointment (patient submits proof)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
     expect(result.error).toMatch(/no payment is needed/i);
   });
@@ -648,6 +656,8 @@ describe("submitVideoPaymentForAppointment (patient submits proof)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
     expect(result.error).toMatch(/no longer active/i);
   });
@@ -659,6 +669,8 @@ describe("submitVideoPaymentForAppointment (patient submits proof)", () => {
       methodId: uid(),
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
     expect(result.error).toMatch(/not available/i);
   });
@@ -700,6 +712,33 @@ describe("submitVideoPaymentForAppointment (patient submits proof)", () => {
     });
     expect(result.error).toMatch(/only applies to video consultations/i);
   });
+
+  it("rejects a guest whose contact details do not match the booking (IDOR guard)", async () => {
+    const methodId = await activeMethodId();
+    const { created } = await createVideoAppointment({
+      phone: "+923001234567",
+      email: `${marker()}@test.com`,
+    });
+
+    // The caller knows the internal appointment id but supplies the WRONG
+    // contact — this must be denied and must not mutate the payment.
+    const result = await submitVideoPaymentForAppointment(admin, {
+      appointmentId: created.id,
+      methodId,
+      reference: `TXN-${marker()}`,
+      payerName: "E2E Payer",
+      phone: "+923009999999",
+      email: "attacker@example.com",
+    });
+    expect(result.error).toMatch(/couldn't verify that appointment/i);
+
+    const { data: row } = await admin
+      .from("appointments")
+      .select("payment_status")
+      .eq("id", created.id)
+      .single();
+    expect(row?.payment_status).toBe("payment_pending");
+  });
 });
 
 describe("setVideoPaymentStatus (admin verify / reject / refund)", () => {
@@ -711,6 +750,8 @@ describe("setVideoPaymentStatus (admin verify / reject / refund)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
 
     const result = await setVideoPaymentStatus(admin, {
@@ -736,6 +777,8 @@ describe("setVideoPaymentStatus (admin verify / reject / refund)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
 
     const result = await setVideoPaymentStatus(admin, {
@@ -757,6 +800,8 @@ describe("setVideoPaymentStatus (admin verify / reject / refund)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
     expect(resubmit.error).toBeNull();
   });
@@ -769,6 +814,8 @@ describe("setVideoPaymentStatus (admin verify / reject / refund)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
 
     // Verify the payment first
@@ -801,6 +848,8 @@ describe("setVideoPaymentStatus (admin verify / reject / refund)", () => {
       methodId,
       reference: `TXN-${marker()}`,
       payerName: "E2E Payer",
+      phone: created.patient_phone ?? undefined,
+      email: created.patient_email ?? undefined,
     });
     await setVideoPaymentStatus(admin, {
       appointmentId: created.id,

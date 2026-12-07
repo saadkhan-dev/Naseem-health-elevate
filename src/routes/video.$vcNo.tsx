@@ -53,6 +53,8 @@ export const Route = createFileRoute("/video/$vcNo")({
   validateSearch: z.object({
     /** "doctor" marks the staff join path (doctor/admin auth verified server-side). */
     as: z.string().optional(),
+    /** HMAC from the patient's secure notification link. */
+    k: z.string().optional(),
   }),
   component: VideoCallPage,
 });
@@ -60,8 +62,9 @@ export const Route = createFileRoute("/video/$vcNo")({
 function VideoCallPage() {
   const { vcNo } = Route.useParams();
   const search = Route.useSearch();
+  const joinKey = search.k;
   const navigate = useNavigate();
-  const { data: join, isLoading, refetch } = useVideoJoin(vcNo);
+  const { data: join, isLoading, refetch } = useVideoJoin(vcNo, joinKey);
   const [joinTimedOut, setJoinTimedOut] = useState(false);
   const [openingChat, setOpeningChat] = useState(false);
   const [joiningCall, setJoiningCall] = useState(false);
@@ -86,7 +89,7 @@ function VideoCallPage() {
    * component itself gates on the viewer's actual auth surface, so it never
    * renders for an unauthenticated visitor.
    */
-  const canFloatChat = !!session && !!join?.appointment;
+  const canFloatChat = !!session && !!join?.appointment?.appointmentId;
 
   /**
    * Open this appointment's persistent consultation chat (the SAME conversation
@@ -95,7 +98,7 @@ function VideoCallPage() {
    * navigates away to the staff chat page after joining the call.
    */
   async function openConsultationChat() {
-    if (!session || !join?.appointment || openingChat) return;
+    if (!session || !join?.appointment?.appointmentId || openingChat) return;
     if (!isDoctor) return;
     setOpeningChat(true);
     try {
@@ -116,7 +119,7 @@ function VideoCallPage() {
     setJoiningCall(true);
     setTokenResult(null);
     try {
-      const res = await getVideoJoinToken(vcNo);
+      const res = await getVideoJoinToken(vcNo, joinKey ?? join?.joinKey ?? undefined);
       setTokenResult(res);
       if (res.token && res.serverUrl) {
         joinedRef.current = true;
@@ -154,7 +157,7 @@ function VideoCallPage() {
         {canFloatChat && (
           <FloatingConsultationChat
             client={supabase}
-            appointmentId={join.appointment!.appointmentId}
+            appointmentId={join.appointment!.appointmentId!}
             vcNo={vcNo}
             enabled={canFloatChat}
             viewer={isDoctor ? "staff" : "patient"}
@@ -355,7 +358,7 @@ function VideoCallPage() {
       {canFloatChat && !isDoctor && (
         <FloatingConsultationChat
           client={supabase}
-          appointmentId={join.appointment!.appointmentId}
+          appointmentId={join.appointment!.appointmentId!}
           vcNo={vcNo}
           enabled={canFloatChat}
         />

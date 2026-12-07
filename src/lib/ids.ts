@@ -8,11 +8,11 @@
  * `supabase/short-patient-ids.sql`); the server retries with a fresh code when
  * a collision is reported.
  *
- * Codes are purely NUMERIC so patients never confuse letters (I / L / O / 1)
- * when reading them off a phone or typing them on a mobile keypad, and the
- * leading digit is never zero so a code like "APT-482193" cannot be
- * mis-remembered as a shorter number. 6 digits ≈ 900k combinations per prefix;
- * the unique index + server-side retry guarantees uniqueness.
+ * Appointment and order codes are purely NUMERIC (6 digits, first digit 1-9) so
+ * patients never confuse letters (I / L / O / 1). Video consultation codes are
+ * deliberately different: they are the credential for a joinable room, so a
+ * 6-digit code would be guessable. They use 10 Crockford-base32 characters
+ * (~50 bits, generated with `crypto.getRandomValues`) instead.
  */
 
 const DIGIT_LENGTH = 6;
@@ -31,9 +31,26 @@ export function generateAppointmentNo(): string {
   return `APT-${randomNumericCode()}`;
 }
 
-/** Patient-facing video consultation number, e.g. "VC-482193". */
+/**
+ * Crockford base32 alphabet (no I, L, O or U). 32 symbols means a random byte
+ * maps uniformly via `% 32` — no modulo bias.
+ */
+const VC_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const VC_CODE_LENGTH = 10;
+
+/**
+ * Patient-facing video consultation code, e.g. "VC-7Q4M2K9XZP".
+ *
+ * This code is used as a URL credential, so it must not be brute-forceable:
+ * 10 chars × log2(32) = 50 bits of entropy, and the database unique index
+ * plus server retry resolves the (astronomically rare) collision.
+ */
 export function generateVideoConsultationNo(): string {
-  return `VC-${randomNumericCode()}`;
+  const bytes = new Uint8Array(VC_CODE_LENGTH);
+  globalThis.crypto.getRandomValues(bytes);
+  let code = "";
+  for (let i = 0; i < bytes.length; i++) code += VC_CODE_ALPHABET[bytes[i] % 32];
+  return `VC-${code}`;
 }
 
 /** Patient-facing order number, e.g. "ORD-482193". */

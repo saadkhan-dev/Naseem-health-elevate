@@ -6,8 +6,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-
-const PASSWORD_RESET_REDIRECT = "https://rahathomeophysioclinic.com/reset-password";
+import { getPublicSiteUrl } from "@/lib/site-url";
 
 interface LoginFormProps {
   onSuccess: () => void;
@@ -58,11 +57,19 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       setResetError("Enter your email address above to reset your password.");
       return;
     }
+    const redirectTo = getPublicSiteUrl("/reset-password");
+    if (!redirectTo) {
+      setResetState("error");
+      setResetError(
+        "Password reset redirect URL is not configured. Set VITE_SITE_URL to a valid absolute http(s) origin.",
+      );
+      return;
+    }
     setResetError("");
     setResetState("loading");
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: PASSWORD_RESET_REDIRECT,
+        redirectTo,
       });
       if (error) {
         setResetState("error");

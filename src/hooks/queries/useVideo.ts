@@ -53,10 +53,10 @@ export function useVideoSession(appointmentId: string | undefined) {
   });
 }
 
-export function useVideoJoin(vcNo: string | undefined) {
+export function useVideoJoin(vcNo: string | undefined, joinKey?: string | null) {
   return useQuery<VideoJoinResult>({
-    queryKey: ["videoJoin", vcNo],
-    queryFn: () => getVideoJoinByVcNo(vcNo!),
+    queryKey: ["videoJoin", vcNo, joinKey ?? null],
+    queryFn: () => getVideoJoinByVcNo(vcNo!, joinKey),
     enabled: !!vcNo,
     refetchInterval: 15000,
   });

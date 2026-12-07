@@ -89,8 +89,7 @@ function AdminConsultations() {
   // ?focus=consultation&id=<conversationId> — open that conversation inline,
   // scroll to and highlight the exact list row (mirrors appointments).
   const pageFocus = usePageFocus();
-  const focusConversation =
-    pageFocus?.focus === "consultation" ? pageFocus : null;
+  const focusConversation = pageFocus?.focus === "consultation" ? pageFocus : null;
   useFocusHighlight({
     focus: focusConversation,
     ready: !isLoading,

@@ -74,6 +74,11 @@ export const submitPaymentSchema = z.object({
     .min(3, "Enter the transaction / reference ID from your payment")
     .max(200),
   payerName: z.string().trim().min(2, "Enter the name the payment was made from").max(100),
+  // Contact proof for guests / unclaimed appointments. A signed-in patient who
+  // owns the appointment does not need these, so they stay optional; the
+  // server rejects the call if neither ownership nor contact can be proven.
+  phone: z.string().trim().min(7, "Enter a valid phone number").max(30).optional(),
+  email: z.string().trim().email("Enter a valid email").max(200).toLowerCase().optional(),
 });
 
 /**

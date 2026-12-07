@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { z } from "zod";
 import { Loader2, HeartPulse, ArrowLeft } from "lucide-react";
 import { Nav } from "@/components/site/Nav";
@@ -11,17 +12,20 @@ export const Route = createFileRoute("/conditions")({
   validateSearch: z.object({
     category: z.enum(["homeopathic", "physiotherapy"]).optional(),
   }),
-  head: () => ({
-    meta: [
-      { title: "Diseases & Conditions Treated in Karachi | Rahat Homeo Physio Clinic" },
-      {
-        name: "description",
-        content:
-          "Learn about the diseases and conditions treated with homeopathy and physiotherapy by Dr. Naseem Ahmed Khan at Rahat Homeo Physio Clinic in Karachi.",
-      },
-    ],
-    links: [{ rel: "canonical", href: "https://rahathomeophysioclinic.com/conditions" }],
-  }),
+  head: () => {
+    const canonical = getPublicSiteUrl("/conditions");
+    return {
+      meta: [
+        { title: "Diseases & Conditions Treated in Karachi | Rahat Homeo Physio Clinic" },
+        {
+          name: "description",
+          content:
+            "Learn about the diseases and conditions treated with homeopathy and physiotherapy by Dr. Naseem Ahmed Khan at Rahat Homeo Physio Clinic in Karachi.",
+        },
+      ],
+      links: canonical ? [{ rel: "canonical", href: canonical }] : [],
+    };
+  },
   component: ConditionsPage,
 });
 

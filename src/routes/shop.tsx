@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Loader2, ShoppingCart, Star, Zap, PackageX, Check, Ban, Truck } from "lucide-react";
 import { Nav } from "@/components/site/Nav";
@@ -18,17 +19,20 @@ import { productDeliveryLabel } from "@/lib/delivery";
 import type { Product } from "@/lib/admin-data";
 
 export const Route = createFileRoute("/shop")({
-  head: () => ({
-    meta: [
-      { title: "Homeopathic Products Shop in Karachi | Rahat Homeo Physio Clinic" },
-      {
-        name: "description",
-        content:
-          "Shop homeopathic medicines and health products online from Rahat Homeo Physio Clinic in Karachi. Safe, natural products for better health.",
-      },
-    ],
-    links: [{ rel: "canonical", href: "https://rahathomeophysioclinic.com/shop" }],
-  }),
+  head: () => {
+    const canonical = getPublicSiteUrl("/shop");
+    return {
+      meta: [
+        { title: "Homeopathic Products Shop in Karachi | Rahat Homeo Physio Clinic" },
+        {
+          name: "description",
+          content:
+            "Shop homeopathic medicines and health products online from Rahat Homeo Physio Clinic in Karachi. Safe, natural products for better health.",
+        },
+      ],
+      links: canonical ? [{ rel: "canonical", href: canonical }] : [],
+    };
+  },
   component: ShopPage,
 });
 

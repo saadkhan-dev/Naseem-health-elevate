@@ -17,6 +17,7 @@
  */
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { z } from "zod";
 import { ArrowLeft, Loader2, ShieldAlert, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
@@ -41,15 +42,20 @@ export const Route = createFileRoute("/video_/$vcNo/chat")({
   head: () => ({
     meta: [{ name: "robots", content: "noindex, nofollow" }],
   }),
+  validateSearch: z.object({
+    /** HMAC from the patient's secure notification link. */
+    k: z.string().optional(),
+  }),
   component: VideoChatPage,
 });
 
 function VideoChatPage() {
   const { vcNo } = Route.useParams();
+  const { k: joinKey } = Route.useSearch();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
 
-  const { data: join, isLoading } = useVideoJoin(vcNo);
+  const { data: join, isLoading } = useVideoJoin(vcNo, joinKey);
 
   const session = join?.session ?? null;
   const appointment = join?.appointment ?? null;
@@ -79,16 +85,17 @@ function VideoChatPage() {
       .toUpperCase() || "?";
 
   function goBack() {
-    navigate({ to: "/video/$vcNo", params: { vcNo } });
+    navigate({ to: "/video/$vcNo", params: { vcNo }, search: { k: joinKey } });
   }
 
   // Unauthenticated: send the patient to sign-in, then return them straight
   // back to this chat (no hardcoded ids, no way in without a session).
   useEffect(() => {
     if (!loading && !user && !isLoading && session) {
-      navigate({ to: "/patient", search: { redirect: `/video/${vcNo}/chat` } });
+      const target = `/video/${vcNo}/chat${joinKey ? `?k=${encodeURIComponent(joinKey)}` : ""}`;
+      navigate({ to: "/patient", search: { redirect: target } });
     }
-  }, [loading, user, isLoading, session, navigate, vcNo]);
+  }, [loading, user, isLoading, session, navigate, vcNo, joinKey]);
 
   if (isLoading || loading) {
     return (
@@ -210,7 +217,9 @@ function VideoChatPage() {
           <Button
             variant="outline"
             className="w-full gap-2"
-            onClick={() => navigate({ to: "/video/$vcNo", params: { vcNo } })}
+            onClick={() =>
+              navigate({ to: "/video/$vcNo", params: { vcNo }, search: { k: joinKey } })
+            }
           >
             <Video className="h-4 w-4" /> Join Video Call
           </Button>

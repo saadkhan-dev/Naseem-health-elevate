@@ -30,6 +30,7 @@
  * src/components/site/VideoPaymentStep.tsx, src/hooks/useFormDraft.ts.
  */
 import * as React from "react";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { format } from "date-fns";
@@ -109,17 +110,20 @@ export const Route = createFileRoute("/booking")({
   validateSearch: z.object({
     mode: z.literal("video").optional(),
   }),
-  head: () => ({
-    meta: [
-      { title: "Book an Appointment Online in Karachi | Rahat Homeo Physio Clinic" },
-      {
-        name: "description",
-        content:
-          "Check live availability and book an appointment or video consultation with Dr. Naseem Ahmed Khan at Rahat Homeo Physio Clinic in Karachi.",
-      },
-    ],
-    links: [{ rel: "canonical", href: "https://rahathomeophysioclinic.com/booking" }],
-  }),
+  head: () => {
+    const canonical = getPublicSiteUrl("/booking");
+    return {
+      meta: [
+        { title: "Book an Appointment Online in Karachi | Rahat Homeo Physio Clinic" },
+        {
+          name: "description",
+          content:
+            "Check live availability and book an appointment or video consultation with Dr. Naseem Ahmed Khan at Rahat Homeo Physio Clinic in Karachi.",
+        },
+      ],
+      links: canonical ? [{ rel: "canonical", href: canonical }] : [],
+    };
+  },
   component: BookingPage,
 });
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
@@ -74,12 +75,10 @@ export const Route = createFileRoute("/product/$productId")({
         { name: "twitter:title", content: title },
         { name: "twitter:description", content: description },
       ],
-      links: [
-        {
-          rel: "canonical",
-          href: `https://rahathomeophysioclinic.com/product/${params.productId}`,
-        },
-      ],
+      links: (() => {
+        const canonical = getPublicSiteUrl(`/product/${params.productId}`);
+        return canonical ? [{ rel: "canonical", href: canonical }] : [];
+      })(),
     };
   },
   component: ProductDetail,

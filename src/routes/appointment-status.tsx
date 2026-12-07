@@ -26,6 +26,7 @@
  * (APPOINTMENT_STATUS_LABELS), src/lib/clinic.ts, src/components/site/Nav.tsx.
  */
 import * as React from "react";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { format } from "date-fns";
@@ -76,17 +77,20 @@ export const Route = createFileRoute("/appointment-status")({
     apt: z.string().optional(),
     tab: z.enum(["appointment", "order"]).optional(),
   }),
-  head: () => ({
-    meta: [
-      { title: "Check Appointment & Order Status | Rahat Homeo Physio Clinic Karachi" },
-      {
-        name: "description",
-        content:
-          "Check your appointment and order status at Rahat Homeo Physio Clinic in Karachi. Signed-in patients see their details instantly — guests can look up by Appointment/Order ID and phone or email.",
-      },
-    ],
-    links: [{ rel: "canonical", href: "https://rahathomeophysioclinic.com/appointment-status" }],
-  }),
+  head: () => {
+    const canonical = getPublicSiteUrl("/appointment-status");
+    return {
+      meta: [
+        { title: "Check Appointment & Order Status | Rahat Homeo Physio Clinic Karachi" },
+        {
+          name: "description",
+          content:
+            "Check your appointment and order status at Rahat Homeo Physio Clinic in Karachi. Signed-in patients see their details instantly - guests can look up by Appointment/Order ID and phone or email.",
+        },
+      ],
+      links: canonical ? [{ rel: "canonical", href: canonical }] : [],
+    };
+  },
   component: AppointmentStatusPage,
 });
 
@@ -932,6 +936,7 @@ function SignedInAppointments({
               sessionStatus={selectedAppointment.videoSessionStatus}
               durationMinutes={selectedAppointment.durationMinutes}
               appointmentStatus={selectedAppointment.status}
+              joinKey={selectedAppointment.joinKey}
             />
           )}
 
@@ -983,6 +988,7 @@ function AppointmentStatusView({ appointment }: { appointment: AppointmentStatus
           sessionStatus={appointment.video.sessionStatus}
           durationMinutes={appointment.video.durationMinutes}
           appointmentStatus={appointment.status}
+          joinKey={appointment.video.joinKey}
         />
       )}
       <StatusHint status={appointment.status} />
@@ -1011,11 +1017,13 @@ function VideoConsultationBox({
   sessionStatus,
   durationMinutes,
   appointmentStatus,
+  joinKey,
 }: {
   vcNo: string | null;
   sessionStatus: "scheduled" | "active" | "completed" | null;
   durationMinutes: number | null;
   appointmentStatus: AppointmentStatus["status"];
+  joinKey?: string | null;
 }) {
   const navigate = useNavigate();
   return (
@@ -1042,7 +1050,13 @@ function VideoConsultationBox({
           </p>
           <Button
             className="mt-3 w-full"
-            onClick={() => navigate({ to: "/video/$vcNo", params: { vcNo: vcNo! } })}
+            onClick={() =>
+              navigate({
+                to: "/video/$vcNo",
+                params: { vcNo: vcNo! },
+                search: joinKey ? { k: joinKey } : {},
+              })
+            }
           >
             <Video className="h-4 w-4" /> Join Video Consultation
           </Button>

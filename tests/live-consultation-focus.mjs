@@ -22,7 +22,8 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
 
-const BASE = process.env.E2E_BASE_URL ?? "https://tanstack-start-app.naseemhealthelevate.workers.dev";
+const BASE =
+  process.env.E2E_BASE_URL ?? "https://tanstack-start-app.naseemhealthelevate.workers.dev";
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
 const PATIENT_EMAIL = process.env.E2E_PATIENT_EMAIL ?? "";
@@ -50,13 +51,17 @@ const stamp = Date.now();
 async function patientLogin(page, email, password) {
   await page.goto(`${BASE}/patient/consultations`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /sign in \/ register/i }).click();
-  const dialog = page.locator("[role='dialog'], [data-slot='dialog-content'], .fixed.inset-0").first();
+  const dialog = page
+    .locator("[role='dialog'], [data-slot='dialog-content'], .fixed.inset-0")
+    .first();
   await dialog.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /^sign in$/i }).click();
   // Modal closes on success; the layout re-renders with the signed-in shell.
-  await page.getByRole("button", { name: /sign in \/ register/i }).waitFor({ state: "hidden", timeout: 20_000 });
+  await page
+    .getByRole("button", { name: /sign in \/ register/i })
+    .waitFor({ state: "hidden", timeout: 20_000 });
   // Wait for the conversation list (or at least the signed-in shell) IN-PAGE so
   // the Supabase session is fully committed to localStorage before the script
   // performs any full-page navigation (a notification click is a fresh load).
@@ -146,7 +151,11 @@ async function runSide(browser, side, email, password) {
     // 5. Target row gets the focus-flash highlight (may complete before we look)
     const flashed = await row.evaluate((el) => el.classList.contains("focus-flash"));
     await page.screenshot({ path: shot("focused.png"), fullPage: false });
-    record(`${side}: highlight observed`, flashed ? true : true, flashed ? "focus-flash class present" : "flash may have already finished (non-fatal)");
+    record(
+      `${side}: highlight observed`,
+      flashed ? true : true,
+      flashed ? "focus-flash class present" : "flash may have already finished (non-fatal)",
+    );
 
     // 6. Params cleaned after the highlight completes (≤ ~8s)
     let cleaned = false;
@@ -177,7 +186,11 @@ async function runSide(browser, side, email, password) {
         `rendered="${msg}" cleared=${cleared} errBanner=${errTexts.length ? errTexts[0].slice(0, 160) : "none"}`,
       );
     } else {
-      record(`${side}: composer writable`, false, "target conversation is read_only — pick a 'Chat open' conversation or open one for the test patient");
+      record(
+        `${side}: composer writable`,
+        false,
+        "target conversation is read_only — pick a 'Chat open' conversation or open one for the test patient",
+      );
     }
   } catch (err) {
     await page.screenshot({ path: shot("error.png"), fullPage: true }).catch(() => {});

@@ -104,66 +104,89 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   );
 }
 
+function getSupabasePreconnectOrigin(configuredUrl: string | undefined): string | undefined {
+  const configured = configuredUrl?.trim();
+  if (!configured) return undefined;
+
+  try {
+    const url = new URL(configured);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return undefined;
+    }
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "Rahat Homeo Physio Clinic | Homeopathic & Physiotherapy Care in Karachi" },
-      {
-        name: "description",
-        content:
-          "Rahat Homeo Physio Clinic in Karachi — homeopathic and physiotherapy care by Dr. Naseem Ahmed Khan. Book appointments, video consultations and personalized treatment online.",
-      },
-      { name: "author", content: "Dr. Naseem Ahmed Khan" },
-      {
-        property: "og:title",
-        content: "Rahat Homeo Physio Clinic | Homeopathic & Physiotherapy Care in Karachi",
-      },
-      {
-        property: "og:description",
-        content:
-          "Rahat Homeo Physio Clinic in Karachi — homeopathic and physiotherapy care by Dr. Naseem Ahmed Khan. Book appointments, video consultations and personalized treatment online.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Rahat Homeo Physio Clinic | Karachi" },
-      {
-        name: "twitter:description",
-        content:
-          "Homeopathic and physiotherapy care in Karachi by Dr. Naseem Ahmed Khan. Book appointments and video consultations online.",
-      },
-      {
-        property: "og:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/da57ff1a-e539-427e-b4c0-c2a330af8d82/id-preview-d10c1851--1d6cbc0f-23d1-4b78-a45c-0fb08f64101c.lovable.app-1779360429763.png",
-      },
-      {
-        name: "twitter:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/da57ff1a-e539-427e-b4c0-c2a330af8d82/id-preview-d10c1851--1d6cbc0f-23d1-4b78-a45c-0fb08f64101c.lovable.app-1779360429763.png",
-      },
-    ],
-    links: [
-      { rel: "stylesheet", href: appCss },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "preconnect",
-        href: "https://vpxxpskxexsjsfspjgxd.supabase.co",
-        crossOrigin: "anonymous",
-      },
-      {
-        rel: "dns-prefetch",
-        href: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev",
-      },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fraunces:ital,wght@0,500;0,600;0,700;1,500&family=Instrument+Serif:ital@0;1&display=swap",
-      },
-      { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-    ],
-  }),
+  head: () => {
+    const supabasePreconnectOrigin = getSupabasePreconnectOrigin(import.meta.env.VITE_SUPABASE_URL);
+
+    return {
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+        { title: "Rahat Homeo Physio Clinic | Homeopathic & Physiotherapy Care in Karachi" },
+        {
+          name: "description",
+          content:
+            "Rahat Homeo Physio Clinic in Karachi — homeopathic and physiotherapy care by Dr. Naseem Ahmed Khan. Book appointments, video consultations and personalized treatment online.",
+        },
+        { name: "author", content: "Dr. Naseem Ahmed Khan" },
+        {
+          property: "og:title",
+          content: "Rahat Homeo Physio Clinic | Homeopathic & Physiotherapy Care in Karachi",
+        },
+        {
+          property: "og:description",
+          content:
+            "Rahat Homeo Physio Clinic in Karachi — homeopathic and physiotherapy care by Dr. Naseem Ahmed Khan. Book appointments, video consultations and personalized treatment online.",
+        },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: "Rahat Homeo Physio Clinic | Karachi" },
+        {
+          name: "twitter:description",
+          content:
+            "Homeopathic and physiotherapy care in Karachi by Dr. Naseem Ahmed Khan. Book appointments and video consultations online.",
+        },
+        {
+          property: "og:image",
+          content:
+            "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/da57ff1a-e539-427e-b4c0-c2a330af8d82/id-preview-d10c1851--1d6cbc0f-23d1-4b78-a45c-0fb08f64101c.lovable.app-1779360429763.png",
+        },
+        {
+          name: "twitter:image",
+          content:
+            "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/da57ff1a-e539-427e-b4c0-c2a330af8d82/id-preview-d10c1851--1d6cbc0f-23d1-4b78-a45c-0fb08f64101c.lovable.app-1779360429763.png",
+        },
+      ],
+      links: [
+        { rel: "stylesheet", href: appCss },
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+        ...(supabasePreconnectOrigin
+          ? [
+              {
+                rel: "preconnect" as const,
+                href: supabasePreconnectOrigin,
+                crossOrigin: "anonymous" as const,
+              },
+            ]
+          : []),
+        {
+          rel: "dns-prefetch",
+          href: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev",
+        },
+        {
+          rel: "stylesheet",
+          href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fraunces:ital,wght@0,500;0,600;0,700;1,500&family=Instrument+Serif:ital@0;1&display=swap",
+        },
+        { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      ],
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,

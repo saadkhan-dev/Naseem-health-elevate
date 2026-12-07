@@ -20,8 +20,8 @@ import { AnalyticsEvents, trackAnalyticsEvent } from "@/lib/analytics";
  *    `payment_submitted`, and approving it is the admin's separate
  *    `adminSetVideoPaymentStatus` action (staff-gated);
  *  - `submitVideoPayment` / `verifyVideoPayment` / `submitPaymentReceipt`
- *    are all PUBLIC — no session, ownership is proven by appointment id +
- *    the contact captured at booking, so contact details are the only secret;
+ *    are PUBLIC. The server requires proof of ownership: a signed-in patient
+ *    who owns the row, or the phone/email captured at booking for guests.
  *  - server-side rules and notification side effects live in
  *    `src/lib/server/video-payments.ts`.
  *
@@ -102,6 +102,9 @@ export interface SubmitVideoPaymentInput {
   methodId: string;
   reference: string;
   payerName: string;
+  /** Contact proof for guests / unclaimed rows; not needed by the owner. */
+  phone?: string;
+  email?: string;
 }
 
 /**
@@ -113,7 +116,16 @@ export interface SubmitVideoPaymentInput {
 export async function submitVideoPayment(input: SubmitVideoPaymentInput): Promise<{
   error: string | null;
 }> {
-  const result = await submitVideoPaymentServer({ data: input });
+  const result = await submitVideoPaymentServer({
+    data: {
+      appointmentId: input.appointmentId,
+      methodId: input.methodId,
+      reference: input.reference,
+      payerName: input.payerName,
+      phone: input.phone?.trim() || undefined,
+      email: input.email?.trim() || undefined,
+    },
+  });
   if (!result.error) {
     trackAnalyticsEvent(AnalyticsEvents.paymentSubmitted, {
       metadata: { channel: "video" },

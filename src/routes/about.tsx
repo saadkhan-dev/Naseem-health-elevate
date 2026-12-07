@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { getPublicSiteUrl } from "@/lib/site-url";
 import { Loader2, GraduationCap, Languages, Award, ArrowLeft, CalendarCheck } from "lucide-react";
 import { Nav } from "@/components/site/Nav";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -6,36 +7,47 @@ import { useDoctorProfile } from "@/hooks/queries/useSiteExtra";
 import { QueryError } from "@/components/admin/QueryError";
 
 export const Route = createFileRoute("/about")({
-  head: () => ({
-    meta: [
-      {
-        title: "About Dr. Naseem Ahmed Khan | Homeopath & Physiotherapist in Karachi",
-      },
-      {
-        name: "description",
-        content:
-          "Meet Dr. Naseem Ahmed Khan, homeopath and physiotherapist at Rahat Homeo Physio Clinic in Karachi, and learn about his education, experience and patient-centred approach.",
-      },
-      {
-        "script:ld+json": {
-          "@context": "https://schema.org",
-          "@type": "Person",
-          "@id": "https://rahathomeophysioclinic.com/#doctor",
-          name: "Dr. Naseem Ahmed Khan",
-          jobTitle: "Homeopath & Physiotherapist",
-          url: "https://rahathomeophysioclinic.com/about",
-          telephone: "+92 315 2968384",
-          email: "rahatphysio9@gmail.com",
-          worksFor: {
-            "@type": "MedicalClinic",
-            name: "Rahat Homeo Physio Clinic",
-            url: "https://rahathomeophysioclinic.com/",
-          },
+  head: () => {
+    const siteOrigin = getPublicSiteUrl("/")?.replace(/\/$/, "");
+    const canonical = siteOrigin ? `${siteOrigin}/about` : undefined;
+    const doctorId = siteOrigin ? `${siteOrigin}/#doctor` : undefined;
+    const aboutUrl = canonical;
+    const clinicUrl = siteOrigin ? `${siteOrigin}/` : undefined;
+    return {
+      meta: [
+        {
+          title: "About Dr. Naseem Ahmed Khan | Homeopathic Doctor in Karachi",
         },
-      },
-    ],
-    links: [{ rel: "canonical", href: "https://rahathomeophysioclinic.com/about" }],
-  }),
+        {
+          name: "description",
+          content:
+            "Meet Dr. Naseem Ahmed Khan, homeopathic doctor at Rahat Homeo Physio Clinic in Karachi, and learn about his education, experience and patient-centred approach.",
+        },
+        ...(siteOrigin
+          ? [
+              {
+                "script:ld+json": {
+                  "@context": "https://schema.org",
+                  "@type": "Person",
+                  "@id": doctorId,
+                  name: "Dr. Naseem Ahmed Khan",
+                  jobTitle: "Homeopath ",
+                  url: aboutUrl,
+                  telephone: "+92 315 2968384",
+                  email: "rahatphysio9@gmail.com",
+                  worksFor: {
+                    "@type": "MedicalClinic",
+                    name: "Rahat Homeo Physio Clinic",
+                    url: clinicUrl,
+                  },
+                },
+              },
+            ]
+          : []),
+      ],
+      links: canonical ? [{ rel: "canonical", href: canonical }] : [],
+    };
+  },
   component: AboutPage,
 });
 

@@ -29,8 +29,7 @@ function PatientConsultations() {
   // Deep-link focus: ?focus=consultation&id=<conversationId> from a
   // notification — open that conversation inline and highlight its list row.
   const pageFocus = usePageFocus();
-  const focusConversation =
-    pageFocus?.focus === "consultation" ? pageFocus : null;
+  const focusConversation = pageFocus?.focus === "consultation" ? pageFocus : null;
   useFocusHighlight({ focus: focusConversation, ready: !isLoading });
 
   useEffect(() => {
@@ -83,12 +82,12 @@ function PatientConsultations() {
               <ConversationListItem
                 key={item.conversationId}
                 item={item}
-to="/patient/consultations"
-                  active={item.conversationId === selectedId}
-                  onSelect={() => setSelectedId(item.conversationId)}
-                  listFor="patient"
-                  dataFocusId={item.conversationId}
-                />
+                to="/patient/consultations"
+                active={item.conversationId === selectedId}
+                onSelect={() => setSelectedId(item.conversationId)}
+                listFor="patient"
+                dataFocusId={item.conversationId}
+              />
             ))
           )}
         </section>

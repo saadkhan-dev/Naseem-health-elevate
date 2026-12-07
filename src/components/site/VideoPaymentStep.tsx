@@ -110,6 +110,8 @@ export function VideoPaymentStep({
         methodId,
         reference: reference.trim(),
         payerName: payerName.trim(),
+        phone: phone?.trim() || undefined,
+        email: email?.trim() || undefined,
       });
       if (result.error) {
         setFormError(result.error);

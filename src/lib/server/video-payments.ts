@@ -6,6 +6,7 @@ import {
 } from "./patient-notifications";
 import { buildAdminFocusLink } from "@/lib/admin-focus";
 import { getSiteUrl, sendAppointmentNotifications } from "./notifications";
+import { authorizeVideoPaymentAccess } from "./video-access";
 
 /**
  * Server-side prepaid Video Consultation payment operations.
@@ -71,16 +72,41 @@ async function loadVideoAppointment(
 
 /**
  * Record the patient's prepayment proof for a video consultation.
+ *
+ * Authorization is enforced here (not by the route): the caller must either own
+ * the appointment (signed-in `actorUserId` matches `patient_id`) or prove the
+ * booking contact (phone/email). This closes the previous IDOR where any
+ * caller who knew an internal appointment UUID could submit a payment.
+ *
  * The appointment must be an active video consultation and its payment must
  * be pending or failed (a rejected payment can be resubmitted; an already
  * submitted/verified one cannot).
  */
 export async function submitVideoPaymentForAppointment(
   admin: SupabaseClient,
-  input: { appointmentId: string; methodId: string; reference: string; payerName: string },
+  input: {
+    appointmentId: string;
+    methodId: string;
+    reference: string;
+    payerName: string;
+    /** Resolved from the caller's session by the server function, if any. */
+    actorUserId?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  },
 ): Promise<{ error: string | null }> {
   const loaded = await loadVideoAppointment(admin, input.appointmentId);
   if (loaded.error || !loaded.row) return { error: loaded.error ?? "Appointment not found." };
+
+  const access = authorizeVideoPaymentAccess(loaded.row, {
+    userId: input.actorUserId,
+    phone: input.phone,
+    email: input.email,
+  });
+  if (access === "denied") {
+    // Generic message: never reveal whether the appointment exists or its state.
+    return { error: "We couldn't verify that appointment with those details." };
+  }
 
   if (loaded.row.payment_status === "waived") {
     return { error: "No payment is needed — this consultation was fully covered." };

@@ -68,6 +68,7 @@ import {
   resendVideoNotification,
 } from "./server/video-sessions";
 import { getLiveKitUsageSnapshot } from "./server/livekit-usage";
+import { safeComputeVideoJoinKey } from "./server/video-join-key";
 import {
   getVideoTranslationState as getVideoTranslationStateServer,
   setVideoTranslationState as setVideoTranslationStateServer,
@@ -679,6 +680,8 @@ export const checkAppointmentStatus = createServerFn({ method: "POST" })
       vcNo: string | null;
       sessionStatus: "scheduled" | "active" | "completed" | null;
       durationMinutes: number | null;
+      /** Signed `?k=` for the join URL — this lookup already proved contact. */
+      joinKey: string | null;
     } | null = null;
     if (serviceName?.toLowerCase().includes("video consultation")) {
       const { data: vs } = await admin
@@ -693,8 +696,11 @@ export const checkAppointmentStatus = createServerFn({ method: "POST" })
             vcNo: (vs.vc_no as string | null) ?? null,
             sessionStatus: vs.status as "scheduled" | "active" | "completed",
             durationMinutes: (vs.duration_minutes as number | null) ?? null,
+            joinKey: vs.vc_no
+              ? await safeComputeVideoJoinKey(vs.vc_no as string, row.id as string)
+              : null,
           }
-        : { vcNo: null, sessionStatus: null, durationMinutes: null };
+        : { vcNo: null, sessionStatus: null, durationMinutes: null, joinKey: null };
     }
 
     return {
@@ -1883,6 +1889,7 @@ export const adminCreateVideoSession = createServerFn({ method: "POST" })
       session: result.session as VideoSessionRecord | null,
       created: result.created,
       livekitConfigured: result.livekitConfigured,
+      joinKey: result.joinKey ?? null,
       notifications: result.notifications,
     };
   });
@@ -1911,12 +1918,18 @@ export const getVideoJoinByVcNo = createServerFn({ method: "POST" })
         .string()
         .trim()
         .toUpperCase()
-        .regex(/^VC-[A-Z0-9]{6}$/, "Invalid video consultation code"),
+        .regex(/^VC-[A-Z0-9]{6,12}$/, "Invalid video consultation code"),
+      /** HMAC from the patient's secure link (`?k=`). */
+      joinKey: z.string().trim().max(200).optional(),
     }),
   )
   .handler(async ({ data, context }) => {
     const admin = getSupabaseAdmin();
-    const result = await getVideoJoinByVcNoServer(admin, data.vcNo);
+    const result = await getVideoJoinByVcNoServer(admin, data.vcNo, {
+      publicToken: context?.publicToken ?? null,
+      staffToken: context?.staffToken ?? null,
+      joinKey: data.joinKey ?? null,
+    });
 
     let sessionId: string | null = null;
     if (result.session && (await isAdminOrDoctor(admin, context?.staffToken))) {
@@ -1954,11 +1967,16 @@ export const getVideoJoinToken = createServerFn({ method: "POST" })
         .string()
         .trim()
         .toUpperCase()
-        .regex(/^VC-[A-Z0-9]{6}$/, "Invalid video consultation code"),
+        .regex(/^VC-[A-Z0-9]{6,12}$/, "Invalid video consultation code"),
+      joinKey: z.string().trim().max(200).optional(),
     }),
   )
   .handler(async ({ data, context }) => {
-    const result = await mintVideoJoinToken(getSupabaseAdmin(), data.vcNo, context?.staffToken);
+    const result = await mintVideoJoinToken(getSupabaseAdmin(), data.vcNo, {
+      staffToken: context?.staffToken ?? null,
+      publicToken: context?.publicToken ?? null,
+      joinKey: data.joinKey ?? null,
+    });
     return result;
   });
 
@@ -1977,7 +1995,7 @@ export const reportVideoSessionEvent = createServerFn({ method: "POST" })
         .string()
         .trim()
         .toUpperCase()
-        .regex(/^VC-[A-Z0-9]{6}$/, "Invalid video consultation code"),
+        .regex(/^VC-[A-Z0-9]{6,12}$/, "Invalid video consultation code"),
       role: z.enum(["patient", "doctor"]),
       event: z.enum(["joined", "left"]),
     }),
@@ -2057,10 +2075,20 @@ export const adminUpdateVideoSessionStatus = createServerFn({ method: "POST" })
 // ---------------------------------------------------------------------------
 
 export const submitVideoPayment = createServerFn({ method: "POST" })
+  .middleware([optionalAuthMiddleware])
   .validator(submitPaymentSchema)
-  .handler(async ({ data }) => {
-    const error = await submitVideoPaymentForAppointment(getSupabaseAdmin(), data);
-    return error;
+  .handler(async ({ data, context }) => {
+    const admin = getSupabaseAdmin();
+
+    // Resolve the caller's session (if any) so the server can verify ownership
+    // instead of trusting the appointment id alone.
+    let actorUserId: string | null = null;
+    if (context?.accessToken) {
+      const { data: userData } = await admin.auth.getUser(context.accessToken);
+      if (userData?.user) actorUserId = userData.user.id;
+    }
+
+    return submitVideoPaymentForAppointment(admin, { ...data, actorUserId });
   });
 
 // ---------------------------------------------------------------------------
@@ -2659,6 +2687,8 @@ export interface PatientAppointment {
   offerTitle: string | null;
   vcNo: string | null;
   videoSessionStatus: "scheduled" | "active" | "completed" | null;
+  /** Signed `?k=` for the patient's own join link (null when unconfigured). */
+  joinKey: string | null;
   canCancel: boolean;
   canReschedule: boolean;
   /** Pending reschedule request state (two-sided confirmation flow). */
@@ -2727,6 +2757,7 @@ function mapPatientAppointment(row: {
     offerTitle: offerRow?.title ?? null,
     vcNo: latest?.vc_no ?? null,
     videoSessionStatus: (latest?.status as "scheduled" | "active" | "completed" | null) ?? null,
+    joinKey: null,
     canCancel: mutable && row.date >= todayInClinic(),
     canReschedule: mutable && row.date >= todayInClinic(),
     rescheduleStatus:
@@ -2764,7 +2795,15 @@ export const patientGetMyAppointments = createServerFn({ method: "POST" })
       .order("time", { ascending: false });
 
     if (error) return { error: error.message, appointments: [] };
-    const rows = (data ?? []).map(mapPatientAppointment);
+    const rows = await Promise.all(
+      (data ?? []).map(async (raw) => {
+        const mapped = mapPatientAppointment(raw);
+        if (mapped.vcNo) {
+          mapped.joinKey = await safeComputeVideoJoinKey(mapped.vcNo, mapped.id);
+        }
+        return mapped;
+      }),
+    );
     const today = todayInClinic();
     const upcoming = rows.filter((r) => r.date >= today);
     const past = rows.filter((r) => r.date < today);
@@ -3729,21 +3768,18 @@ export const placeOrder = createServerFn({ method: "POST" })
       // `created_at` is a DB default; read it back so the notification quotes the
       // row's real order date instead of recomputing it from the clock.
       let createdAt: string | null = null;
-      let { data: createdOrder, error: orderError } = await admin
+      const orderInsert = await admin
         .from("orders")
         .insert(orderPayload)
         .select("created_at")
         .single();
-      createdAt = createdOrder?.created_at ?? null;
+      let orderError = orderInsert.error;
+      createdAt = orderInsert.data?.created_at ?? null;
 
       // Fallback 1: If live DB constraint orders_status_check does not allow 'pending_payment' yet
       if (orderError && /orders_status_check/i.test(orderError.message)) {
         orderPayload.status = "pending";
-        const retry = await admin
-          .from("orders")
-          .insert(orderPayload)
-          .select("created_at")
-          .single();
+        const retry = await admin.from("orders").insert(orderPayload).select("created_at").single();
         orderError = retry.error;
         createdAt = retry.data?.created_at ?? null;
       }
@@ -3753,11 +3789,7 @@ export const placeOrder = createServerFn({ method: "POST" })
         delete orderPayload.delivery_area_id;
         delete orderPayload.delivery_area_name;
         delete orderPayload.delivery_charge_override;
-        const retry = await admin
-          .from("orders")
-          .insert(orderPayload)
-          .select("created_at")
-          .single();
+        const retry = await admin.from("orders").insert(orderPayload).select("created_at").single();
         orderError = retry.error;
         createdAt = retry.data?.created_at ?? null;
       }
@@ -5239,7 +5271,7 @@ export const getVoiceTranslationToken = createServerFn({ method: "POST" })
         .string()
         .trim()
         .toUpperCase()
-        .regex(/^VC-[A-Z0-9]{6}$/, "Invalid video consultation code"),
+        .regex(/^VC-[A-Z0-9]{6,12}$/, "Invalid video consultation code"),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -5255,7 +5287,7 @@ export const setVideoTranslationState = createServerFn({ method: "POST" })
         .string()
         .trim()
         .toUpperCase()
-        .regex(/^VC-[A-Z0-9]{6}$/, "Invalid video consultation code"),
+        .regex(/^VC-[A-Z0-9]{6,12}$/, "Invalid video consultation code"),
       enabled: z.boolean(),
       patientLanguage: z.string().min(2).max(32),
     }),
@@ -5278,7 +5310,7 @@ export const getVideoTranslationState = createServerFn({ method: "POST" })
         .string()
         .trim()
         .toUpperCase()
-        .regex(/^VC-[A-Z0-9]{6}$/, "Invalid video consultation code"),
+        .regex(/^VC-[A-Z0-9]{6,12}$/, "Invalid video consultation code"),
     }),
   )
   .handler(async ({ data }) => getVideoTranslationStateServer(getSupabaseAdmin(), data.vcNo));

@@ -89,9 +89,7 @@ function AdminStoreSettings() {
       name: existing?.name ?? "",
       charge: existing ? String(existing.delivery_charge) : "",
       threshold:
-        existing?.free_delivery_threshold == null
-          ? ""
-          : String(existing.free_delivery_threshold),
+        existing?.free_delivery_threshold == null ? "" : String(existing.free_delivery_threshold),
       note: existing?.delivery_note ?? "",
       active: existing?.is_active ?? true,
     });
@@ -185,7 +183,9 @@ function AdminStoreSettings() {
               <Truck className="h-5 w-5" />
             </span>
             <div>
-              <div className="text-base font-semibold text-foreground">Default Delivery Settings</div>
+              <div className="text-base font-semibold text-foreground">
+                Default Delivery Settings
+              </div>
               <div className="text-xs text-muted-foreground">
                 {draft.active
                   ? "Delivery charges are currently enabled across the store."
@@ -230,7 +230,8 @@ function AdminStoreSettings() {
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-foreground">
-              Free delivery threshold (Rs.) <span className="text-muted-foreground/70">— optional</span>
+              Free delivery threshold (Rs.){" "}
+              <span className="text-muted-foreground/70">— optional</span>
             </label>
             <Input
               type="number"
@@ -249,7 +250,8 @@ function AdminStoreSettings() {
           </div>
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-xs font-medium text-foreground">
-              Patient-facing delivery note <span className="text-muted-foreground/70">— optional</span>
+              Patient-facing delivery note{" "}
+              <span className="text-muted-foreground/70">— optional</span>
             </label>
             <Input
               value={draft.note}
@@ -268,7 +270,8 @@ function AdminStoreSettings() {
         {/* Live Example Calculation */}
         <div className="mt-5 rounded-xl border border-border bg-muted/40 p-4 text-sm">
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <Info className="h-3.5 w-3.5" /> Example Calculation (Subtotal: Rs. {EXAMPLE_SUBTOTAL.toLocaleString()})
+            <Info className="h-3.5 w-3.5" /> Example Calculation (Subtotal: Rs.{" "}
+            {EXAMPLE_SUBTOTAL.toLocaleString()})
           </div>
           <div className="mt-3 space-y-1.5 max-w-sm">
             <div className="flex items-center justify-between text-xs sm:text-sm">
@@ -302,7 +305,8 @@ function AdminStoreSettings() {
           )}
           {draft.active && threshold != null && (
             <p className="mt-2.5 text-xs text-muted-foreground">
-              Orders with subtotal of Rs. {threshold.toLocaleString()} or more receive free delivery.
+              Orders with subtotal of Rs. {threshold.toLocaleString()} or more receive free
+              delivery.
             </p>
           )}
         </div>
@@ -338,7 +342,8 @@ function AdminStoreSettings() {
             <div>
               <div className="text-base font-semibold text-foreground">Delivery Areas / Zones</div>
               <div className="text-xs text-muted-foreground">
-                Create area-specific rates (e.g. North Karachi, Nazimabad, Gulshan, DHA). Patients select their area at checkout.
+                Create area-specific rates (e.g. North Karachi, Nazimabad, Gulshan, DHA). Patients
+                select their area at checkout.
               </div>
             </div>
           </div>
@@ -361,7 +366,8 @@ function AdminStoreSettings() {
             <MapPin className="mx-auto h-8 w-8 text-muted-foreground/60" />
             <p className="mt-2 text-sm font-medium text-foreground">No delivery areas configured</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              When no areas are defined, checkout uses the store's default delivery charge. Click "Add Delivery Area" above to create zone-specific rates.
+              When no areas are defined, checkout uses the store's default delivery charge. Click
+              "Add Delivery Area" above to create zone-specific rates.
             </p>
           </div>
         ) : (
@@ -418,7 +424,9 @@ function AdminStoreSettings() {
                           variant="ghost"
                           size="sm"
                           className={`h-8 gap-1 text-xs ${
-                            area.is_active ? "text-amber-600 hover:text-amber-700" : "text-emerald-600 hover:text-emerald-700"
+                            area.is_active
+                              ? "text-amber-600 hover:text-amber-700"
+                              : "text-emerald-600 hover:text-emerald-700"
                           }`}
                           onClick={() => handleAreaToggle(area.id, area.is_active)}
                           disabled={updateArea.isPending}
@@ -458,7 +466,8 @@ function AdminStoreSettings() {
           <Layers className="h-4 w-4 text-primary" /> Delivery-Charge Priority Logic
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          The server evaluates delivery charges using the following strict hierarchy to ensure accurate pricing:
+          The server evaluates delivery charges using the following strict hierarchy to ensure
+          accurate pricing:
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5">
@@ -469,7 +478,8 @@ function AdminStoreSettings() {
               Per-Order Override
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
-              If an admin/doctor manually overrides the delivery fee on a specific order in Admin → Orders, that explicit adjustment always wins.
+              If an admin/doctor manually overrides the delivery fee on a specific order in Admin →
+              Orders, that explicit adjustment always wins.
             </p>
           </div>
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5">
@@ -480,7 +490,8 @@ function AdminStoreSettings() {
               Selected Area / Zone
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
-              If the patient selected an active delivery area at checkout, the area's configured charge applies. The area's free threshold overrides the global threshold.
+              If the patient selected an active delivery area at checkout, the area's configured
+              charge applies. The area's free threshold overrides the global threshold.
             </p>
           </div>
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5">
@@ -491,7 +502,8 @@ function AdminStoreSettings() {
               Global / Default Charge
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
-              If no area was chosen (or no area matched), the clinic-wide default delivery charge applies, subject to the store free-delivery threshold.
+              If no area was chosen (or no area matched), the clinic-wide default delivery charge
+              applies, subject to the store free-delivery threshold.
             </p>
           </div>
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5">
@@ -502,7 +514,8 @@ function AdminStoreSettings() {
               Rs. 0 (Disabled / Threshold)
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
-              If delivery charges are disabled globally or the order subtotal reaches the applicable free-delivery threshold, the charge is Rs. 0.
+              If delivery charges are disabled globally or the order subtotal reaches the applicable
+              free-delivery threshold, the charge is Rs. 0.
             </p>
           </div>
         </div>
@@ -518,7 +531,9 @@ function AdminStoreSettings() {
         >
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>{editingAreaId ? "Edit Delivery Area" : "Add Delivery Area"}</DialogTitle>
+              <DialogTitle>
+                {editingAreaId ? "Edit Delivery Area" : "Add Delivery Area"}
+              </DialogTitle>
               <DialogDescription>
                 Configure zone name, delivery fee, and optional free-delivery threshold.
               </DialogDescription>

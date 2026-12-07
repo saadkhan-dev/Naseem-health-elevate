@@ -711,9 +711,7 @@ export async function sendMetaWhatsAppNotification(input: {
       // `appointment_cancelled`). `template` is null here, so there is no key to
       // name — we log the fact that no mapping applied and nothing else. No
       // token, recipient number, template parameters, or message body.
-      console.warn(
-        `[WhatsApp Meta] send skipped template=none reason=template mapping missing`,
-      );
+      console.warn(`[WhatsApp Meta] send skipped template=none reason=template mapping missing`);
 
       return {
         channel,

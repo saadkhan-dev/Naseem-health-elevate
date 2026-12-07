@@ -478,7 +478,14 @@ function AdminOrders() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {["pending_payment", "pending", "confirmed", "shipped", "delivered", "cancelled"].map((s) => (
+                        {[
+                          "pending_payment",
+                          "pending",
+                          "confirmed",
+                          "shipped",
+                          "delivered",
+                          "cancelled",
+                        ].map((s) => (
                           <SelectItem key={s} value={s}>
                             {s.replace("_", " ")}
                           </SelectItem>

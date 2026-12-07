@@ -361,10 +361,12 @@ export interface AppointmentStatus {
    * appointments. Never contains internal UUIDs.
    */
   video?: {
-    /** Short patient-facing code (e.g. "VC-8F3K21"); null before the doctor starts the call. */
+    /** Short patient-facing code (e.g. "VC-7Q4M2K9XZP"); null before the doctor starts the call. */
     vcNo: string | null;
     sessionStatus: "scheduled" | "active" | "completed" | null;
     durationMinutes: number | null;
+    /** HMAC `?k=` for the patient join URL (null when unconfigured). */
+    joinKey: string | null;
   } | null;
 }
 

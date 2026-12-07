@@ -11,6 +11,8 @@ import {
   VIDEO_EVENT_RECONNECT_GRACE_MS,
 } from "./livekit";
 import { isAdminOrDoctor } from "./supabase-admin";
+import { evaluateVideoJoinWindow } from "./video-access";
+import { buildVideoJoinLink, safeComputeVideoJoinKey, verifyVideoJoinKey } from "./video-join-key";
 
 export { videoJoinUrl };
 
@@ -101,7 +103,10 @@ export async function createOrReuseVideoSession(
 
   for (let attempt = 0; attempt < ID_RETRY_ATTEMPTS; attempt++) {
     const vcNo = generateVideoConsultationNo();
-    const roomName = `naseem-${vcNo.replace(/[^A-Z0-9]/g, "").toLowerCase()}`;
+    // The LiveKit room is intentionally decoupled from the patient-facing VC
+    // code: the room name is a random UUID, so knowing/guessing the code never
+    // reveals a joinable room identifier.
+    const roomName = `naseem-${crypto.randomUUID()}`;
 
     const { data, error } = await admin
       .from("video_sessions")
@@ -144,8 +149,12 @@ export async function createOrReuseVideoSession(
 }
 
 export interface VideoJoinAppointment {
-  /** The appointment's internal id — used to open the same consultation chat. */
-  appointmentId: string;
+  /**
+   * The appointment's internal id — used to open the same consultation chat.
+   * Returned ONLY to the owner (signed-in patient) or staff; null for a guest
+   * joining with a signed link, and never exposed to an unauthorized caller.
+   */
+  appointmentId: string | null;
   status: string;
   serviceName: string | null;
   date: string;
@@ -153,16 +162,134 @@ export interface VideoJoinAppointment {
   appointmentNo: string | null;
 }
 
+export interface VideoJoinAccessOptions {
+  /** Signed-in patient session (public Supabase client). */
+  publicToken?: string | null;
+  /** Staff (admin/doctor) session. */
+  staffToken?: string | null;
+  /** `?k=` HMAC from the patient's notification link. */
+  joinKey?: string | null;
+}
+
+interface VideoJoinContext {
+  vcNo: string;
+  roomName: string;
+  durationMinutes: number;
+  status: VideoSessionStatus;
+  serverUrl: string;
+  sessionId: string;
+  appointmentId: string;
+  patientId: string | null;
+  appointmentStatus: string;
+  serviceName: string | null;
+  date: string;
+  time: string | null;
+  appointmentNo: string | null;
+}
+
+interface VideoJoinAccess {
+  isStaff: boolean;
+  isOwner: boolean;
+  hasKey: boolean;
+  allowed: boolean;
+}
+
+const JOIN_DENIED_MESSAGE =
+  "This video consultation link is invalid or has expired. Please use the secure link from your appointment confirmation.";
+
+/** Load the session + appointment behind a VC code without authorizing. */
+async function loadVideoJoinContext(
+  admin: SupabaseClient,
+  vcNo: string,
+): Promise<{ error: string; context?: undefined } | { error: null; context: VideoJoinContext }> {
+  const { data: session } = await admin
+    .from("video_sessions")
+    .select("*")
+    .eq("vc_no", vcNo)
+    .maybeSingle();
+
+  if (!session) return { error: "No video session found for that code." };
+
+  const { data: appointment } = await admin
+    .from("appointments")
+    .select("id, patient_id, status, date, time, appointment_no, services:service_id (name)")
+    .eq("id", session.appointment_id)
+    .maybeSingle();
+
+  if (!appointment) return { error: "No appointment found for that code." };
+
+  if (
+    appointment.status === "cancelled" ||
+    appointment.status === "rejected" ||
+    appointment.status === "no_show"
+  ) {
+    return { error: "This video consultation is no longer available." };
+  }
+
+  const service = appointment.services as unknown as { name: string | null } | null;
+  return {
+    error: null,
+    context: {
+      vcNo: (session.vc_no as string | null) ?? vcNo,
+      roomName: session.room_name as string,
+      durationMinutes: (session.duration_minutes as number | null) ?? 30,
+      status: session.status as VideoSessionStatus,
+      serverUrl: getLiveKitConfig().url,
+      sessionId: session.id as string,
+      appointmentId: appointment.id as string,
+      patientId: (appointment.patient_id as string | null) ?? null,
+      appointmentStatus: appointment.status as string,
+      serviceName: service?.name ?? null,
+      date: appointment.date as string,
+      time: (appointment.time as string | null)?.slice(0, 5) ?? null,
+      appointmentNo: (appointment.appointment_no as string | null) ?? null,
+    },
+  };
+}
+
 /**
- * Public join lookup by patient-facing VC code. The appointment id is exposed
- * ONLY so the UI can open the same persistent consultation conversation — that
- * chat remains guarded by its own RLS + the `ensureConversation` ownership
- * check (a non-owner can never read or join it). The session UUID is never
- * exposed. Cancelled/rejected appointments cannot join.
+ * Decide whether the caller may join:
+ *  - staff (admin/doctor JWT) — any room;
+ *  - the signed-in patient who owns the appointment;
+ *  - a guest holding the HMAC-signed `?k=` from their notification link.
+ *
+ * A wrong/unclaimed ownership never falls through to the key check.
+ */
+async function resolveVideoJoinAccess(
+  admin: SupabaseClient,
+  context: VideoJoinContext,
+  options: VideoJoinAccessOptions,
+): Promise<VideoJoinAccess> {
+  const isStaff = await isAdminOrDoctor(admin, options.staffToken);
+
+  let isOwner = false;
+  if (!isStaff && options.publicToken && context.patientId) {
+    try {
+      const { data } = await admin.auth.getUser(options.publicToken);
+      isOwner = Boolean(data?.user && data.user.id === context.patientId);
+    } catch {
+      isOwner = false;
+    }
+  }
+
+  const hasKey = options.joinKey
+    ? await verifyVideoJoinKey(options.joinKey, context.vcNo, context.appointmentId)
+    : false;
+
+  return { isStaff, isOwner, hasKey, allowed: isStaff || isOwner || hasKey };
+}
+
+/**
+ * Public join lookup by patient-facing VC code.
+ *
+ * Authorization (not just the code) is required: the appointment id is exposed
+ * only to the owner or staff, and token minting later re-checks the same rules.
+ * Guests use the HMAC `?k=` carried by their notification link.
  */
 export async function getVideoJoinByVcNo(
   admin: SupabaseClient,
   vcNo: string,
+  options: VideoJoinAccessOptions = {},
 ): Promise<{
   error: string | null;
   session: {
@@ -174,70 +301,57 @@ export async function getVideoJoinByVcNo(
     serverUrl: string;
   } | null;
   appointment: VideoJoinAppointment | null;
+  /** Signed key the client can echo back to `getVideoJoinToken`. */
+  joinKey: string | null;
   /** Whether LiveKit is configured on the server (helps show a precise message). */
   livekitConfigured: boolean;
 }> {
-  const { data: session } = await admin
-    .from("video_sessions")
-    .select("*")
-    .eq("vc_no", vcNo)
-    .maybeSingle();
-
-  if (!session) {
+  const loaded = await loadVideoJoinContext(admin, vcNo);
+  if (loaded.error || !loaded.context) {
     return {
-      error: "No video session found for that code.",
+      error: loaded.error ?? "No video session found for that code.",
       session: null,
       appointment: null,
+      joinKey: null,
       livekitConfigured: false,
     };
   }
 
-  const { data: appointment } = await admin
-    .from("appointments")
-    .select("id, status, date, time, appointment_no, services:service_id (name)")
-    .eq("id", session.appointment_id)
-    .maybeSingle();
-
-  if (!appointment) {
+  const { context } = loaded;
+  const access = await resolveVideoJoinAccess(admin, context, options);
+  if (!access.allowed) {
     return {
-      error: "No appointment found for that code.",
+      error: JOIN_DENIED_MESSAGE,
       session: null,
       appointment: null,
+      joinKey: null,
       livekitConfigured: false,
     };
   }
 
-  if (
-    appointment.status === "cancelled" ||
-    appointment.status === "rejected" ||
-    appointment.status === "no_show"
-  ) {
-    return {
-      error: "This video consultation is no longer available.",
-      session: null,
-      appointment: null,
-      livekitConfigured: false,
-    };
-  }
+  // The owner/staff get the key even if their URL lacked `?k=`; a key-holding
+  // guest gets the same key back. Only the owner/staff get the internal id.
+  const joinKey = await safeComputeVideoJoinKey(context.vcNo, context.appointmentId);
+  const exposeIdentity = access.isStaff || access.isOwner;
 
-  const service = appointment.services as unknown as { name: string | null } | null;
   return {
     error: null,
     session: {
-      vcNo: (session.vc_no as string | null) ?? vcNo,
-      roomName: session.room_name as string,
-      durationMinutes: (session.duration_minutes as number | null) ?? 30,
-      status: session.status as VideoSessionStatus,
-      serverUrl: getLiveKitConfig().url,
+      vcNo: context.vcNo,
+      roomName: context.roomName,
+      durationMinutes: context.durationMinutes,
+      status: context.status,
+      serverUrl: context.serverUrl,
     },
     appointment: {
-      appointmentId: appointment.id as string,
-      status: appointment.status as string,
-      serviceName: service?.name ?? null,
-      date: appointment.date as string,
-      time: (appointment.time as string | null)?.slice(0, 5) ?? null,
-      appointmentNo: (appointment.appointment_no as string | null) ?? null,
+      appointmentId: exposeIdentity ? context.appointmentId : null,
+      status: context.appointmentStatus,
+      serviceName: context.serviceName,
+      date: context.date,
+      time: context.time,
+      appointmentNo: context.appointmentNo,
     },
+    joinKey,
     livekitConfigured: liveKitConfigured(),
   };
 }
@@ -261,6 +375,8 @@ export async function createVideoSessionForAppointment(
   created: boolean;
   /** Whether LiveKit is configured on the server (a warning, never a blocker). */
   livekitConfigured: boolean;
+  /** HMAC `?k=` for the patient link (null when signing is unconfigured). */
+  joinKey?: string | null;
   notifications: NotificationResult[];
 }> {
   const { data: appointment } = await admin
@@ -334,6 +450,9 @@ export async function createVideoSessionForAppointment(
     session: result.session,
     created: result.created,
     livekitConfigured: result.livekitConfigured,
+    joinKey: result.session.vc_no
+      ? await safeComputeVideoJoinKey(result.session.vc_no, appointmentId)
+      : null,
     notifications,
   };
 }
@@ -382,7 +501,7 @@ export async function resendVideoNotification(
       type: "video_ready",
       title: "Video consultation ready",
       body: `Your online video consultation is ready to join. Use code ${vcNo} on the join page.`,
-      link: `/video/${vcNo}`,
+      link: await buildVideoJoinLink(undefined, vcNo, appointmentId),
     });
   }
 
@@ -394,7 +513,7 @@ export async function resendVideoNotification(
       date: appointment.date as string,
       time: (appointment.time as string | null)?.slice(0, 5) ?? "Flexible",
       vcNo,
-      joinUrl: videoJoinUrl(normalizedSiteUrl, vcNo),
+      joinUrl: await buildVideoJoinLink(normalizedSiteUrl, vcNo, appointmentId),
       statusUrl: normalizedSiteUrl ? `${normalizedSiteUrl}/appointment-status` : undefined,
       phone: appointment.patient_phone ?? undefined,
       email: appointment.patient_email ?? undefined,
@@ -407,16 +526,22 @@ export async function resendVideoNotification(
 
 /**
  * Mint the server-side LiveKit join token for a session, the final step of
- * joining a call. Enforces the same eligibility rules as getVideoJoinByVcNo
- * (cancelled/rejected/no-show appointments cannot join) and mints a token only
- * for a room that belongs to the given VC code. Doctors/admins (verified via
- * their JWT) receive the roomAdmin grant; patients receive a plain participant.
- * LIVEKIT_API_SECRET never leaves this module — callers only get the signed JWT.
+ * joining a call.
+ *
+ * Authorization (owner / staff / signed `?k=`) is re-checked here — the lookup
+ * response is not trusted. In addition, the token is only minted:
+ *  - while the session and appointment are not completed,
+ *  - inside the consultation window (15 min before start → 30 min after the
+ *    scheduled end, in Asia/Karachi),
+ *  - for a 12-minute token scoped to exactly this room.
+ *
+ * The participant identity is derived from the internal session id (not the
+ * public VC code/room name). Doctors/admins receive the roomAdmin grant.
  */
 export async function mintVideoJoinToken(
   admin: SupabaseClient,
   vcNo: string,
-  staffToken: string | null | undefined,
+  options: VideoJoinAccessOptions & { nowMs?: number } = {},
 ): Promise<{
   error: string | null;
   token: string | null;
@@ -424,35 +549,79 @@ export async function mintVideoJoinToken(
   roomName: string;
   expiresAt: number | null;
 }> {
-  const join = await getVideoJoinByVcNo(admin, vcNo);
-  if (join.error || !join.session) {
+  const loaded = await loadVideoJoinContext(admin, vcNo);
+  if (loaded.error || !loaded.context) {
     return {
-      error: join.error ?? "No video session found for that code.",
+      error: loaded.error ?? "No video session found for that code.",
       token: null,
       serverUrl: "",
       roomName: "",
       expiresAt: null,
     };
   }
-  if (!join.livekitConfigured) {
+
+  const { context } = loaded;
+  const access = await resolveVideoJoinAccess(admin, context, options);
+  if (!access.allowed) {
     return {
-      error: "LiveKit is not configured on this website yet — video calls cannot start.",
+      error: JOIN_DENIED_MESSAGE,
       token: null,
       serverUrl: "",
-      roomName: join.session.roomName,
+      roomName: "",
       expiresAt: null,
     };
   }
 
-  const isStaff = await isAdminOrDoctor(admin, staffToken);
-  const identity = `${isStaff ? "doctor" : "patient"}-${join.session.roomName}`;
+  if (context.status === "completed" || context.appointmentStatus === "completed") {
+    return {
+      error: "This video consultation has already ended.",
+      token: null,
+      serverUrl: "",
+      roomName: context.roomName,
+      expiresAt: null,
+    };
+  }
+
+  const window = evaluateVideoJoinWindow({
+    date: context.date,
+    time: context.time,
+    durationMinutes: context.durationMinutes,
+    nowMs: options.nowMs ?? Date.now(),
+  });
+  if (!window.allowed) {
+    const message =
+      window.reason === "not_yet"
+        ? "This consultation isn't open yet. You can join up to 15 minutes before the scheduled time."
+        : window.reason === "ended"
+          ? "This consultation window has ended. Please contact the clinic if you still need help."
+          : "This consultation's scheduled time isn't available yet. Please contact the clinic.";
+    return {
+      error: message,
+      token: null,
+      serverUrl: "",
+      roomName: context.roomName,
+      expiresAt: null,
+    };
+  }
+
+  if (!liveKitConfigured()) {
+    return {
+      error: "LiveKit is not configured on this website yet — video calls cannot start.",
+      token: null,
+      serverUrl: "",
+      roomName: context.roomName,
+      expiresAt: null,
+    };
+  }
+
+  const identity = `${access.isStaff ? "doctor" : "patient"}-${context.sessionId}`;
 
   try {
     const minted = await mintVideoJoinAccessToken({
-      roomName: join.session.roomName,
+      roomName: context.roomName,
       identity,
-      name: isStaff ? "Doctor" : "Patient",
-      roomAdmin: isStaff,
+      name: access.isStaff ? "Doctor" : "Patient",
+      roomAdmin: access.isStaff,
     });
     return {
       error: null,
@@ -466,7 +635,7 @@ export async function mintVideoJoinToken(
       error: e instanceof Error ? e.message : "Could not start the video call.",
       token: null,
       serverUrl: getLiveKitConfig().url,
-      roomName: join.session.roomName,
+      roomName: context.roomName,
       expiresAt: null,
     };
   }

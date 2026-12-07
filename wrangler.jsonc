@@ -3,6 +3,7 @@
 //   npx wrangler secret put LIVEKIT_API_KEY
 //   npx wrangler secret put LIVEKIT_URL
 //   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+//   npx wrangler secret put VIDEO_JOIN_SECRET   (optional; HMAC-signs guest video join links, see .env.example)
 //   npx wrangler secret put RESEND_API_KEY
 //   npx wrangler secret put GEMINI_API_KEY
 // (also: AZURE_SPEECH_KEY, AZURE_SPEECH_REGION when voice translation is configured)
@@ -59,6 +60,17 @@
   },
   "observability": {
     "enabled": true,
+  },
+  "vars": {
+    "SITE_URL": "https://rahathomeophysioclinic.com"
+  },
+  "env": {
+    "staging": {
+      "name": "tanstack-start-app-staging"
+    },
+    "production": {
+      "name": "tanstack-start-app"
+    }
   },
   "no_bundle": true,
   "rules": [

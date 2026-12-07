@@ -4,7 +4,8 @@ import {
   sendVideoReadyNotifications,
   getServerNotificationEnv,
 } from "./notifications";
-import { normalizeSiteUrl, videoJoinUrl } from "@/lib/video-join";
+import { normalizeSiteUrl } from "@/lib/video-join";
+import { buildVideoJoinLink } from "./video-join-key";
 import type { NotificationEnv, NotificationResult } from "@/lib/notifications";
 
 /**
@@ -355,7 +356,7 @@ async function deliverReminder(
         {
           ...base,
           vcNo,
-          joinUrl: videoJoinUrl(siteUrl, vcNo),
+          joinUrl: await buildVideoJoinLink(siteUrl, vcNo, appointmentId),
         },
         env,
         // This is a REMINDER, not a "your room is ready" message, so Meta must

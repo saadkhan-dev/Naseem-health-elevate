@@ -77,7 +77,7 @@ export function roomServiceClient(): RoomServiceClient {
 
 export interface MintVideoJoinAccessTokenArgs {
   roomName: string;
-  /** Stable participant identity, e.g. "patient-naseem-vc123456". */
+  /** Stable participant identity derived from the internal session id. */
   identity: string;
   /** Human-friendly participant name shown inside the room. */
   name: string;
@@ -93,8 +93,12 @@ export interface VideoJoinToken {
   expiresAt: number;
 }
 
-/** How long a video join token stays valid (a full consultation window). */
-export const VIDEO_JOIN_TOKEN_TTL_SECONDS = 60 * 60 * 4;
+/**
+ * How long a video join token stays valid. Short-lived by design: the client
+ * mints a fresh token for each join, and a leaked token cannot be reused for
+ * hours after the consultation.
+ */
+export const VIDEO_JOIN_TOKEN_TTL_SECONDS = 60 * 12;
 
 /**
  * Server-side bounds for the app-tracked usage estimate (video_session_events).

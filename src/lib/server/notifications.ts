@@ -260,7 +260,7 @@ export async function sendAppointmentNotifications(
 
 /**
  * Notify the patient that their online video consultation is ready to join.
- * The message carries the secure VC-code join link (`/video/VC-XXXXXX`).
+ * The message carries the secure signed join link (`/video/VC-…?k=…`).
  * Same best-effort rules as the other senders.
  */
 export async function sendVideoReadyNotifications(

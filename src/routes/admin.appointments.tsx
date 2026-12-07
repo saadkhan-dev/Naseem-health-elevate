@@ -339,6 +339,7 @@ function AdminAppointments() {
     appointmentId: string;
     roomName: string;
     vcNo: string;
+    joinKey?: string | null;
   } | null>(null);
   const [paymentDialog, setPaymentDialog] = useState<AppointmentWithDetails | null>(null);
   const [callDuration, setCallDuration] = useState(20);
@@ -355,7 +356,9 @@ function AdminAppointments() {
   const [loadingTimes, setLoadingTimes] = useState(false);
 
   const patientJoinLink = videoDialog?.vcNo
-    ? `${window.location.origin}/video/${videoDialog.vcNo}`
+    ? `${window.location.origin}/video/${videoDialog.vcNo}${
+        videoDialog.joinKey ? `?k=${encodeURIComponent(videoDialog.joinKey)}` : ""
+      }`
     : "";
   useEffect(() => {
     setJoinLinkInput(patientJoinLink);
@@ -594,7 +597,7 @@ function AdminAppointments() {
   function openVideoDialog(appointmentId: string) {
     setCallDuration(20);
     setVideoError("");
-    setVideoDialog({ appointmentId, roomName: "", vcNo: "" });
+    setVideoDialog({ appointmentId, roomName: "", vcNo: "", joinKey: null });
   }
 
   async function startVideoSession() {
@@ -611,6 +614,7 @@ function AdminAppointments() {
         appointmentId: videoDialog.appointmentId,
         roomName: result.session.room_name,
         vcNo: result.session.vc_no ?? "",
+        joinKey: result.joinKey ?? null,
       });
       if (!result.livekitConfigured) {
         setVideoError(

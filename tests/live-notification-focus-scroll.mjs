@@ -61,8 +61,14 @@ function record(step, ok, detail = "") {
 
 /** Mint a staff session server-side (magic link → verifyOtp → session). */
 async function mintStaffSession() {
-  const serviceClient = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
-  const profs = await serviceClient.from("profiles").select("id, role").eq("role", "admin").limit(1);
+  const serviceClient = createClient(SUPABASE_URL, SERVICE_KEY, {
+    auth: { persistSession: false },
+  });
+  const profs = await serviceClient
+    .from("profiles")
+    .select("id, role")
+    .eq("role", "admin")
+    .limit(1);
   const adminUser = profs.data?.[0];
   if (!adminUser) throw new Error("no admin profile found");
   const { data: linkData, error: linkErr } = await serviceClient.auth.admin.generateLink({
@@ -185,9 +191,16 @@ async function clickCycle(browser, staffSession, { variant, iteration }) {
   } catch (err) {
     ok = false;
     await page
-      .screenshot({ path: path.join(ARTIFACTS, `focus-${variant}-${iteration}-error.png`), fullPage: true })
+      .screenshot({
+        path: path.join(ARTIFACTS, `focus-${variant}-${iteration}-error.png`),
+        fullPage: true,
+      })
       .catch(() => {});
-    record(`${tag}: FLOW ERROR`, false, err instanceof Error ? err.message.split("\n")[0] : String(err));
+    record(
+      `${tag}: FLOW ERROR`,
+      false,
+      err instanceof Error ? err.message.split("\n")[0] : String(err),
+    );
   } finally {
     await ctx.close();
   }
@@ -205,7 +218,8 @@ try {
   // ≥5 clicks total, covering both "already on the page" and "from another tab"
   // plus a mobile viewport pass.
   for (let i = 1; i <= Math.max(2, CLICKS - 4); i++) plan.push({ variant: "onpage", iteration: i });
-  for (let i = 1; i <= Math.max(2, Math.floor(CLICKS / 2)); i++) plan.push({ variant: "crosspage", iteration: i });
+  for (let i = 1; i <= Math.max(2, Math.floor(CLICKS / 2)); i++)
+    plan.push({ variant: "crosspage", iteration: i });
   plan.push({ variant: "mobile", iteration: 1 });
   plan.push({ variant: "mobile", iteration: 2 });
 

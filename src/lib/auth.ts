@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase, staffSupabase } from "./supabase";
+import { getPublicSiteUrl } from "./site-url";
 
 /**
  * Client-side authentication helpers — Supabase Auth for BOTH user surfaces.
@@ -19,13 +20,6 @@ import { supabase, staffSupabase } from "./supabase";
  * enforced server-side (`adminMiddleware` / `patientMiddleware` in
  * `src/lib/actions.functions.ts`) and by Postgres RLS — never by this file.
  */
-
-/**
- * Production origin used as the base for auth email redirects (email
- * confirmation, etc.). Supabase builds the confirmation-link return URL from
- * this, so clicks land back on the patient portal instead of the raw URL.
- */
-const CONFIRM_REDIRECT_ORIGIN = "https://rahathomeophysioclinic.com";
 
 export type Role = "patient" | "doctor" | "admin";
 
@@ -127,7 +121,7 @@ async function safeAuthCall<T>(
 
 /**
  * Register a new patient account (public client). The confirmation email
- * redirects to `${CONFIRM_REDIRECT_ORIGIN}/patient`. Returns
+ * redirects to the configured public site `/patient` route. Returns
  * `{ error }` only — no session object is handed back to the caller.
  */
 export async function signUp(
@@ -137,13 +131,21 @@ export async function signUp(
   phone: string,
   gender?: string,
 ) {
+  const emailRedirectTo = getPublicSiteUrl("/patient");
+  if (!emailRedirectTo) {
+    return {
+      error:
+        "Signup confirmation redirect URL is not configured. Set VITE_SITE_URL to a valid absolute http(s) origin.",
+    };
+  }
+
   return safeAuthCall(
     () =>
       supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${CONFIRM_REDIRECT_ORIGIN}/patient`,
+          emailRedirectTo,
           data: {
             full_name: fullName,
             phone: phone,

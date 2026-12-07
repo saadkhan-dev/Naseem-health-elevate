@@ -565,6 +565,30 @@ LIVEKIT_PLAN=Build
 If these are not configured, video sessions can still be created but no one can
 join a call and the admin panel + join page show a configuration warning.
 
+### Video join link signing (optional, recommended)
+
+Guest video join links carry an HMAC `?k=` so only someone holding the
+appointment's secure link (or the signed-in owner / staff) can join. The
+signing secret is read on the server only:
+
+```env
+# optional but recommended — HMAC-signs per-booking guest join links
+VIDEO_JOIN_SECRET=your_long_random_secret
+```
+
+Generate a strong value (do not invent or reuse one):
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# or: openssl rand -base64 32
+```
+
+If `VIDEO_JOIN_SECRET` is unset, the server derives the key from
+`LIVEKIT_API_SECRET` + `SUPABASE_SERVICE_ROLE_KEY`, so guest joins still work;
+however, rotating either of those secrets invalidates all outstanding join
+links. Set the **same** value on the deployed Worker (see
+[Deployment](#deployment)). Never commit a real value.
+
 **Do not commit your real `.env` file or secret values to GitHub.**
 
 ---
@@ -604,6 +628,33 @@ Before production deployment, make sure:
 - RLS policies are enabled
 - Doctor/admin accounts are configured
 - Required environment variables are configured
+
+### Read-only verification queries
+
+Run these SELECT-only checks in the Supabase SQL Editor to confirm the video
+schema is ready (they never modify data):
+
+```sql
+-- 1) Unique consultation code index exists
+select indexname, indexdef from pg_indexes
+ where schemaname='public' and tablename='video_sessions'
+   and indexname='video_sessions_vc_no_uidx';
+
+-- 2) Row-level security is enabled on usage events
+select relname, relrowsecurity from pg_class
+ where oid='public.video_session_events'::regclass;
+
+-- 3) Policies on the video tables
+select tablename, policyname, roles, cmd from pg_policies
+ where schemaname='public'
+   and tablename in ('video_sessions','video_session_events');
+
+-- 4) Columns support the new code/room formats (text, no length limit)
+select column_name, data_type, character_maximum_length
+  from information_schema.columns
+ where table_schema='public' and table_name='video_sessions'
+   and column_name in ('vc_no','room_name');
+```
 
 ---
 
@@ -649,15 +700,34 @@ Before deployment, verify that the production build completes successfully.
 
 ## Deployment
 
-For Cloudflare deployment, configure the required environment variables/secrets and deploy using the project's configured Cloudflare setup.
-
-Example:
+For Cloudflare deployment, configure the required environment variables/secrets, build the project, then deploy the generated Worker config.
 
 ```bash
-npx wrangler deploy
+npm run build
+npx wrangler deploy --config dist/server/wrangler.json --keep-vars
 ```
 
+`npm run build` regenerates `dist/server/wrangler.json` (and the `.wrangler/deploy` redirect). Use the explicit `--config dist/server/wrangler.json` to avoid Wrangler's redirected-config environment validation issue on the default deploy path.
+
 For production, make sure all server-only secrets are configured through the hosting provider's secure environment/secret management system.
+
+### Required production Worker secrets
+
+Set these with `npx wrangler secret put <NAME>` (values are never stored in the
+repo — do not commit or paste real values anywhere):
+
+| Secret | Required | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | yes | Client build (baked in, not a Worker secret) |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-only admin client (RLS bypass) |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | yes for calls | Mint short-lived LiveKit join JWTs |
+| `VIDEO_JOIN_SECRET` | recommended | HMAC-signs guest join links (falls back to a digest of the two secrets above if unset) |
+| `SITE_URL` | yes | Absolute notification/join links |
+| `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL` | if email | Appointment notifications |
+| `TWILIO_*` / `META_WA_*` | if SMS/WhatsApp | Messaging + templates |
+
+`VIDEO_JOIN_SECRET` and the LiveKit/Supabase secrets are server-only and must
+never be exposed as `VITE_*` variables.
 
 ---
 
@@ -676,6 +746,8 @@ Before making the website publicly available:
 - [ ] Add products
 - [ ] Add educational videos
 - [ ] Configure Video Consultation (LiveKit)
+- [ ] Set `VIDEO_JOIN_SECRET` (recommended) or confirm `LIVEKIT_API_SECRET` + `SUPABASE_SERVICE_ROLE_KEY` are set
+- [ ] Run the read-only database verification queries (see Database Setup)
 - [ ] Configure Gemini API
 - [ ] Configure appointment notifications if required
 - [ ] Configure `SITE_URL`
@@ -731,6 +803,51 @@ Push changes:
 git add .
 git commit -m "Update project"
 git push origin main
+```
+
+---
+
+## Staging E2E checklist (video security)
+
+The video suites under `tests/` run against a **disposable staging** Supabase
+project only — never production. They create and delete their own rows.
+
+**Required environment variables** (set in the shell that runs the tests):
+
+```env
+VITE_SUPABASE_URL=...            # staging project URL
+VITE_SUPABASE_ANON_KEY=...       # staging anon key
+SUPABASE_SERVICE_ROLE_KEY=...    # staging service-role key
+VIDEO_JOIN_SECRET=...            # optional; defaults to a fixed test value in the suite
+```
+
+**Required seed data in the staging database:**
+
+- An active `services` row whose name contains `video consultation`
+  (`video-sessions-e2e` and `video-payments-offers-e2e`).
+- At least one active `payment_methods` row (`video-payments-offers-e2e`).
+- The `video_offers` table (`video-payments-offers-e2e`).
+- The `video_sessions` / `video_session_events` tables (run
+  `supabase/livekit-video-sessions.sql` and `supabase/short-patient-ids.sql`).
+
+**Cleanup precautions:**
+
+- Run only against a throwaway/staging project — the suites delete the rows
+  they create (`afterEach`/`afterAll`) but a failed run can leave fixtures.
+- Do not point the suites at production.
+- Reset the staging database (or re-seed) between runs if a prior run failed.
+
+**Run (staging only):**
+
+```bash
+bun test tests/video-sessions-e2e.test.ts
+bun test tests/video-payments-offers-e2e.test.ts
+```
+
+Pure unit tests (no database) are safe anywhere:
+
+```bash
+bun test tests/video-access.test.ts tests/video-join-key.test.ts tests/booking-schema.test.ts
 ```
 
 ---

@@ -9,6 +9,7 @@ import {
 } from "../src/lib/server/video-sessions";
 import { videoJoinUrl } from "../src/lib/video-join";
 import { buildVideoReadyMessages } from "../src/lib/notifications";
+import { computeVideoJoinKey } from "../src/lib/server/video-join-key";
 
 /**
  * End-to-end integration tests for the online Video Consultation session flow,
@@ -47,6 +48,10 @@ if (!url || !anonKey || !serviceKey) {
   );
 }
 
+// Deterministic HMAC secret so guest join keys are reproducible within a run.
+// The server derives the same key from this value (see server/video-join-key.ts).
+process.env.VIDEO_JOIN_SECRET = process.env.VIDEO_JOIN_SECRET ?? "e2e-video-join-secret";
+
 const anon: SupabaseClient = createClient(url, anonKey);
 const admin: SupabaseClient = createClient(url, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -73,6 +78,15 @@ function uniqueDate(): string {
   const seed = (h >>> 0) % 30000;
   const d = new Date(Date.UTC(2099, 0, 1 + seed));
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Current clinic-local (Asia/Karachi, UTC+5) date + time, formatted for the
+ * `appointments` columns. Used so a session's join window is open "now".
+ */
+function clinicNowParts(): { date: string; time: string } {
+  const t = new Date(Date.now() + 5 * 60 * 60 * 1000);
+  return { date: t.toISOString().slice(0, 10), time: t.toISOString().slice(11, 16) };
 }
 
 async function videoServiceId(): Promise<string> {
@@ -178,8 +192,9 @@ describe("Video session — both users join the SAME LiveKit room", () => {
     // Two independent join lookups — one for the patient's browser, one for
     // the doctor's — must both land on the same room and the same LiveKit
     // server, otherwise they would never see each other.
-    const patientJoin = await getVideoJoinByVcNo(admin, vcNo);
-    const doctorJoin = await getVideoJoinByVcNo(admin, vcNo);
+    const joinKey = await computeVideoJoinKey(vcNo, id);
+    const patientJoin = await getVideoJoinByVcNo(admin, vcNo, { joinKey });
+    const doctorJoin = await getVideoJoinByVcNo(admin, vcNo, { joinKey });
 
     expect(patientJoin.error).toBeNull();
     expect(doctorJoin.error).toBeNull();
@@ -214,22 +229,25 @@ describe("Video session — both users join the SAME LiveKit room", () => {
     // them the session row must still exist (LiveKit rooms are lazy, so a
     // start never depends on provider credentials) and configuration must be
     // reported honestly — never faked.
+    const joinKey = await computeVideoJoinKey(result.session!.vc_no!, id);
     if (result.livekitConfigured) {
-      const join = await getVideoJoinByVcNo(admin, result.session!.vc_no!);
+      const join = await getVideoJoinByVcNo(admin, result.session!.vc_no!, { joinKey });
       expect(join.session!.serverUrl).toMatch(/^(wss?|https?):\/\//);
     } else {
       expect(result.session!.vc_no).toBeTruthy();
-      const join = await getVideoJoinByVcNo(admin, result.session!.vc_no!);
+      const join = await getVideoJoinByVcNo(admin, result.session!.vc_no!, { joinKey });
       expect(join.livekitConfigured).toBe(false);
     }
   });
 
   it("mintVideoJoinToken mints exactly one room-scoped token (or fails honestly when unconfigured)", async () => {
-    const { id } = await createVideoAppointment();
+    const { date, time } = clinicNowParts();
+    const { id } = await createVideoAppointment({ date, time });
     const started = await startSessionFor(id);
     const vcNo = started.session!.vc_no!;
+    const joinKey = await computeVideoJoinKey(vcNo, id);
 
-    const result = await mintVideoJoinToken(admin, vcNo, undefined);
+    const result = await mintVideoJoinToken(admin, vcNo, { joinKey });
 
     if (result.error) {
       // Only legitimate failure path on an unconfigured server.
@@ -322,7 +340,8 @@ describe("Video session — secure join lookup by VC code", () => {
     const { id, row } = await createVideoAppointment();
     const started = await startSessionFor(id);
 
-    const join = await getVideoJoinByVcNo(admin, started.session!.vc_no!);
+    const joinKey = await computeVideoJoinKey(started.session!.vc_no!, id);
+    const join = await getVideoJoinByVcNo(admin, started.session!.vc_no!, { joinKey });
     expect(join.error).toBeNull();
 
     expect(join.session).toEqual({
@@ -338,10 +357,13 @@ describe("Video session — secure join lookup by VC code", () => {
     expect(join.appointment!.appointmentNo).toBe(row.appointment_no);
     expect(join.appointment!.status).toBe("confirmed");
     expect("id" in join.appointment!).toBe(false);
+    // A guest (join key only, not the signed-in owner) never receives the
+    // internal appointment UUID.
+    expect(join.appointment!.appointmentId).toBeNull();
   });
 
   it("rejects an unknown VC code", async () => {
-    const join = await getVideoJoinByVcNo(admin, "VC-000000");
+    const join = await getVideoJoinByVcNo(admin, "VC-0000000000");
     expect(join.error).toMatch(/no video session found/i);
     expect(join.session).toBeNull();
   });
@@ -432,7 +454,8 @@ describe("Video session — status separation (call completion vs appointment/pa
       .update({ status: "completed", ended_at: new Date().toISOString() })
       .eq("id", started.session!.id);
 
-    const join = await getVideoJoinByVcNo(admin, started.session!.vc_no!);
+    const joinKey = await computeVideoJoinKey(started.session!.vc_no!, id);
+    const join = await getVideoJoinByVcNo(admin, started.session!.vc_no!, { joinKey });
     expect(join.error).toBeNull();
     expect(join.session?.status).toBe("completed");
   });
@@ -475,7 +498,7 @@ describe("Video session — notification retry (same link, honest results)", () 
 
 describe("buildVideoReadyMessages (pure)", () => {
   const siteUrl = "https://your-domain.com";
-  const vcNo = "VC-8F3K21";
+  const vcNo = "VC-7Q4M2K9XZP";
   const joinUrl = `${siteUrl}/video/${vcNo}`;
   const msgs = buildVideoReadyMessages({
     appointmentId: "APT-7K4M92",
@@ -534,7 +557,7 @@ describe("buildVideoReadyMessages (pure)", () => {
       "https://clinic.example/video/VC-ABC123",
     );
     expect(videoJoinUrl(siteUrl, vcNo)).toMatch(
-      /^https:\/\/your-domain\.com\/video\/VC-[A-Z0-9]{6}$/,
+      /^https:\/\/your-domain\.com\/video\/VC-[A-Z0-9]{6,12}$/,
     );
   });
 

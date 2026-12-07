@@ -5,7 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "dev:staging": "vite dev --mode staging",
+    "generate:seo": "node scripts/generate-seo-files.mjs",
+    "generate:seo:staging": "node scripts/generate-seo-files.mjs --mode=staging",
+    "build": "npm run generate:seo && vite build",
+    "build:staging": "npm run generate:seo:staging && vite build --mode staging",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
