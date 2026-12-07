@@ -92,7 +92,7 @@ export function AboutSection() {
                   <h3 className="mt-2 text-xl font-bold text-white sm:text-2xl">
                     Dr. Naseem Ahmed Khan
                   </h3>
-                  <p className="text-xs text-white/70">Homeopathic & Physiotherapy Practitioner</p>
+                  <p className="text-xs text-white/70">Homeopathic Doctor</p>
                 </div>
               </div>
 
@@ -162,10 +162,9 @@ export function AboutSection() {
             className="flex flex-col justify-between lg:col-span-7"
           >
             <p className="text-base leading-relaxed text-white/75 sm:text-lg">
-              Dr. Naseem Ahmed is a highly educated and experienced Homeopath and Physiotherapist
-              dedicated to providing professional, patient-focused care. He works with both acute
-              and chronic health conditions, focusing on understanding each patient's individual
-              needs.
+              Dr. Naseem Ahmed is a highly educated and experienced Homeopathic Doctor dedicated to
+              providing professional, patient-focused care. He works with both acute and chronic
+              health conditions, focusing on understanding each patient's individual needs.
             </p>
             <p className="mt-4 text-base leading-relaxed text-white/60 sm:text-sm">
               He combines homeopathic care with modern physiotherapy techniques to support natural

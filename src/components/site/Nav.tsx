@@ -165,7 +165,7 @@ export function Nav() {
               Dr. Naseem Ahmed
             </div>
             <div className="hidden truncate text-[10px] text-white/55 xl:block">
-              Homeopath & Physiotherapist
+              Homeopathic Doctor
             </div>
           </div>
         </SectionLink>

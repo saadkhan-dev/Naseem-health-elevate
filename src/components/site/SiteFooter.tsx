@@ -35,7 +35,7 @@ export function SiteFooter({ dark = false }: { dark?: boolean }) {
             </div>
             <div className="leading-tight">
               <div className="font-display text-base font-semibold">Dr. Naseem Ahmed Khan</div>
-              <div className="text-[11px] text-white/60">Homeopath & Physiotherapist</div>
+              <div className="text-[11px] text-white/60">Homeopathic Doctor</div>
             </div>
           </div>
           <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/70 sm:text-sm">

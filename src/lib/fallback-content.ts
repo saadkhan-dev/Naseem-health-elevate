@@ -273,7 +273,7 @@ export const FALLBACK_REVIEWS: Review[] = [
 export const FALLBACK_DOCTOR_PROFILE: DoctorProfile = {
   id: 1,
   full_name: "Dr. Naseem Ahmed Khan",
-  title: "Homeopath & Physiotherapist",
+  title: "Homeopathic Doctor",
   tagline: "Natural, patient-centred healthcare for the whole family.",
   bio: "",
   credentials: "",
